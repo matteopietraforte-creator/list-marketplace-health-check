@@ -21,7 +21,7 @@ that is true decides the tier:
 |---|---|
 | **New** | fewer than 10 orders |
 | **Bronze** | mean review score or late rate missing (no reviews or no delivered orders) |
-| **Gold** | revenue above the median of all sellers, mean review score ≥ 4.5 and late orders ≤ 5% |
+| **Gold** | revenue above the median of the sellers with at least 10 orders (3,890 BRL), mean review score ≥ 4.5 and late orders ≤ 5% |
 | **Silver** | mean review score ≥ 4.0 and late orders ≤ 10% |
 | **Bronze** | all the other sellers |
 
@@ -36,9 +36,18 @@ so they are not a reliable evaluation. Before this tier, small sellers were clas
 Bronze without evidence. Bronze means "poor", so it would be unfair to use it for sellers we cannot
 evaluate yet: they get their own tier, "New", and this check comes first.
 
+**Why the median is computed only on sellers with at least 10 orders.** At first the median was
+computed on all the sellers (835 BRL). The "New" sellers are many and very small, so they pulled the
+median down: 91% of the rated sellers were above it, and the revenue rule of Gold selected almost
+nobody out. Computed only on the rated sellers, the median is 3,890 BRL, so "above the median" really
+means "in the bigger half of the sellers we can evaluate". With this rule Gold sellers have the
+highest median revenue of the four tiers (about 7,000 BRL).
+
+Result (analysis period): New 1,771 sellers, Silver 730, Bronze 485, Gold 43.
+
 **Known limitation.** The quality thresholds are hard to meet for the biggest sellers: with hundreds
 of orders, a few late or badly reviewed orders are almost unavoidable. Only 1 of the 50 sellers with
-the highest revenue is Gold. The tiers measure **service quality**, not size.
+the highest revenue is Gold (32 are Silver, 17 Bronze). The tiers measure **service quality**, not size.
 
 ## Known limitations of the data
 

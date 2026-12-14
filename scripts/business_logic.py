@@ -143,7 +143,8 @@ def seller_tier(revenue, avg_score, late_rate, orders, revenue_median):
 
     late_rate is the percentage of late orders (from 0 to 100).
     orders is the number of orders of the seller.
-    revenue_median is the median revenue of all the sellers.
+    revenue_median is the median revenue of the sellers with at least
+    10 orders (the sellers that can be evaluated).
 
     Rules and thresholds (checked in this order):
     - New: fewer than 10 orders. With so few orders the mean score and the
@@ -152,7 +153,8 @@ def seller_tier(revenue, avg_score, late_rate, orders, revenue_median):
       get their own tier instead of "Bronze", because Bronze means "poor"
       and we have no evidence that they are poor. This check comes first,
       so a small seller never becomes Gold, Silver or Bronze.
-    - Gold: revenue above the median of all sellers, mean score >= 4.5 and
+    - Gold: revenue above the median of the rated sellers (at least 10
+      orders), mean score >= 4.5 and
       late orders <= 5%. The seller is in the bigger half by sales, and is
       clearly better than the platform average (mean score about 4.1,
       about 7% of late orders in Step 3).
@@ -189,8 +191,12 @@ def assign_tiers(scorecard):
     """
     scorecard = scorecard.copy()
 
-    # The median is computed once, before the loop, on all the sellers
-    revenue_median = scorecard["revenue"].median()
+    # The median is computed once, before the loop, only on the sellers
+    # with at least MIN_ORDERS orders. "New" sellers are excluded: they are
+    # many and very small, so they would pull the median down and almost
+    # every rated seller would be "above the median".
+    rated_sellers = scorecard[scorecard["orders"] >= MIN_ORDERS]
+    revenue_median = rated_sellers["revenue"].median()
 
     tiers = []
     for index, row in scorecard.iterrows():
@@ -306,17 +312,19 @@ if __name__ == "__main__":
     print()
     print("4. seller_tier")
     print("--------------")
-    print("revenue 5000, score 4.8, late 2%,  50 orders ->", seller_tier(5000, 4.8, 2, 50, 835))
-    print("revenue 500,  score 4.8, late 2%,  50 orders ->", seller_tier(500, 4.8, 2, 50, 835))
-    print("revenue 5000, score 3.5, late 20%, 50 orders ->", seller_tier(5000, 3.5, 20, 50, 835))
-    print("revenue 120,  score 5.0, late 0%,   1 order  ->", seller_tier(120, 5.0, 0, 1, 835))
-    print("no reviews,                        50 orders ->", seller_tier(5000, None, 0, 50, 835))
+    # In these examples the median revenue of the rated sellers is 3890 BRL
+    print("revenue 5000, score 4.8, late 2%,  50 orders ->", seller_tier(5000, 4.8, 2, 50, 3890))
+    print("revenue 500,  score 4.8, late 2%,  50 orders ->", seller_tier(500, 4.8, 2, 50, 3890))
+    print("revenue 5000, score 3.5, late 20%, 50 orders ->", seller_tier(5000, 3.5, 20, 50, 3890))
+    print("revenue 120,  score 5.0, late 0%,   1 order  ->", seller_tier(120, 5.0, 0, 1, 3890))
+    print("no reviews,                        50 orders ->", seller_tier(5000, None, 0, 50, 3890))
 
     print()
     print("5. assign_tiers")
     print("---------------")
     scorecard = assign_tiers(scorecard)
-    print("Median revenue of the sellers (BRL):", round(scorecard["revenue"].median(), 2))
+    rated_sellers = scorecard[scorecard["orders"] >= MIN_ORDERS]
+    print("Median revenue of the sellers with at least", MIN_ORDERS, "orders (BRL):", round(rated_sellers["revenue"].median(), 2))
     print(scorecard["tier"].value_counts())
     print()
     print("Values by tier:")
