@@ -1,11 +1,15 @@
 """
 Step 4 - Business logic functions.
 
-This file contains small functions with the business rules of the project:
+This is a module: its functions can be imported by other files of the
+project (for example the Streamlit app), with
+    from business_logic import classify_delivery, seller_tier
+
+It contains small functions with the business rules of the project:
 - classify_delivery: puts an order in a delivery class from its delay;
 - freight_ratio: weight of the shipping cost on the product price;
 - seller_scorecard: main numbers of every seller;
-- seller_tier and assign_tiers: Gold / Silver / Bronze level of every seller;
+- seller_tier and assign_tiers: New / Gold / Silver / Bronze level of every seller;
 - monthly_growth: month-over-month growth of the revenue.
 
 At the bottom of the file (under if __name__ == "__main__":) there is an
@@ -13,7 +17,7 @@ example of use of every function. Running the file also saves the seller
 scorecard in data/processed/seller_scorecard.csv.
 
 Run it from the project folder with:
-    python scripts/03_functions.py
+    python scripts/business_logic.py
 """
 
 from pathlib import Path
@@ -30,6 +34,7 @@ START_DATE = "2017-01-01"
 END_DATE = "2018-09-01"
 
 # Thresholds for the seller tiers (see seller_tier for the explanation)
+MIN_ORDERS = 10
 GOLD_MIN_SCORE = 4.5
 GOLD_MAX_LATE_PERCENT = 5
 SILVER_MIN_SCORE = 4.0
@@ -132,14 +137,21 @@ def seller_scorecard(df):
 # 4. Seller tier
 # ---------------------------------------------------------------------------
 
-def seller_tier(revenue, avg_score, late_rate, revenue_median):
+def seller_tier(revenue, avg_score, late_rate, orders, revenue_median):
     """
-    Return the tier of a seller: "Gold", "Silver" or "Bronze".
+    Return the tier of a seller: "New", "Gold", "Silver" or "Bronze".
 
     late_rate is the percentage of late orders (from 0 to 100).
+    orders is the number of orders of the seller.
     revenue_median is the median revenue of all the sellers.
 
-    Rules and thresholds:
+    Rules and thresholds (checked in this order):
+    - New: fewer than 10 orders. With so few orders the mean score and the
+      late rate depend on one or two orders (one order with 5 stars gives a
+      perfect score), so they are not a reliable evaluation. These sellers
+      get their own tier instead of "Bronze", because Bronze means "poor"
+      and we have no evidence that they are poor. This check comes first,
+      so a small seller never becomes Gold, Silver or Bronze.
     - Gold: revenue above the median of all sellers, mean score >= 4.5 and
       late orders <= 5%. The seller is in the bigger half by sales, and is
       clearly better than the platform average (mean score about 4.1,
@@ -152,7 +164,9 @@ def seller_tier(revenue, avg_score, late_rate, revenue_median):
     If the score or the late rate is missing (no reviews, or no delivered
     orders) we cannot say that the seller is good, so the seller is Bronze.
     """
-    if pd.isna(avg_score) or pd.isna(late_rate):
+    if orders < MIN_ORDERS:
+        return "New"
+    elif pd.isna(avg_score) or pd.isna(late_rate):
         return "Bronze"
     elif revenue > revenue_median and avg_score >= GOLD_MIN_SCORE and late_rate <= GOLD_MAX_LATE_PERCENT:
         return "Gold"
@@ -184,6 +198,7 @@ def assign_tiers(scorecard):
             row["revenue"],
             row["avg_review_score"],
             row["late_percent"],
+            row["orders"],
             revenue_median,
         )
         tiers.append(tier)
@@ -291,10 +306,11 @@ if __name__ == "__main__":
     print()
     print("4. seller_tier")
     print("--------------")
-    print("revenue 5000, score 4.8, late 2%  ->", seller_tier(5000, 4.8, 2, 835))
-    print("revenue 500,  score 4.8, late 2%  ->", seller_tier(500, 4.8, 2, 835))
-    print("revenue 5000, score 3.5, late 20% ->", seller_tier(5000, 3.5, 20, 835))
-    print("no reviews                        ->", seller_tier(5000, None, 0, 835))
+    print("revenue 5000, score 4.8, late 2%,  50 orders ->", seller_tier(5000, 4.8, 2, 50, 835))
+    print("revenue 500,  score 4.8, late 2%,  50 orders ->", seller_tier(500, 4.8, 2, 50, 835))
+    print("revenue 5000, score 3.5, late 20%, 50 orders ->", seller_tier(5000, 3.5, 20, 50, 835))
+    print("revenue 120,  score 5.0, late 0%,   1 order  ->", seller_tier(120, 5.0, 0, 1, 835))
+    print("no reviews,                        50 orders ->", seller_tier(5000, None, 0, 50, 835))
 
     print()
     print("5. assign_tiers")
@@ -303,15 +319,21 @@ if __name__ == "__main__":
     print("Median revenue of the sellers (BRL):", round(scorecard["revenue"].median(), 2))
     print(scorecard["tier"].value_counts())
     print()
-    print("Mean values by tier:")
+    print("Values by tier:")
     tier_summary = scorecard.groupby("tier").agg(
         sellers=("seller_id", "count"),
         mean_revenue=("revenue", "mean"),
+        median_revenue=("revenue", "median"),
         mean_orders=("orders", "mean"),
         mean_score=("avg_review_score", "mean"),
         mean_late_percent=("late_percent", "mean"),
     )
-    print(tier_summary.round(2))
+    print(tier_summary.round(2).to_string())
+
+    print()
+    print("Tiers of the 50 sellers with the highest revenue:")
+    top50 = scorecard.sort_values("revenue", ascending=False).head(50)
+    print(top50["tier"].value_counts())
 
     scorecard.to_csv(PROCESSED_DIR / "seller_scorecard.csv", index=False)
     print()

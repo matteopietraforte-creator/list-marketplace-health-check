@@ -2,6 +2,44 @@
 
 Notes collected during the project, to be used later in the README.
 
+## File naming convention
+
+- **Numbered files** (`01_cleaning.py`, `02_eda.ipynb`, ...) are steps to be **run in order**:
+  each one uses the output of the previous ones.
+- **Files without a number** (`business_logic.py`) are **modules**: they contain functions that
+  other files import (for example `from business_logic import seller_tier`). A Python file whose
+  name starts with a digit cannot be imported with a normal `import`, so modules never have a number.
+  `business_logic.py` can also be run directly: its examples regenerate
+  `data/processed/seller_scorecard.csv` (run it after `01_cleaning.py`).
+
+## Seller tiers (`scripts/business_logic.py`)
+
+Every seller gets one of four tiers. The rules are checked in this order, and the first one
+that is true decides the tier:
+
+| Tier | Rule |
+|---|---|
+| **New** | fewer than 10 orders |
+| **Bronze** | mean review score or late rate missing (no reviews or no delivered orders) |
+| **Gold** | revenue above the median of all sellers, mean review score ≥ 4.5 and late orders ≤ 5% |
+| **Silver** | mean review score ≥ 4.0 and late orders ≤ 10% |
+| **Bronze** | all the other sellers |
+
+The thresholds are set against the platform average in the analysis period
+(January 2017 – August 2018): mean review score about 4.1 per order and about 7% of late orders.
+Gold means clearly better than the average on both quality and delivery, and in the bigger half
+by sales; Silver means close to the average or better; Bronze means below the average.
+
+**Why the "New" tier.** Half of the sellers have 7 orders or fewer. With so few orders, the mean
+score and the late rate depend on one or two orders (one order with 5 stars gives a perfect score),
+so they are not a reliable evaluation. Before this tier, small sellers were classified as Silver or
+Bronze without evidence. Bronze means "poor", so it would be unfair to use it for sellers we cannot
+evaluate yet: they get their own tier, "New", and this check comes first.
+
+**Known limitation.** The quality thresholds are hard to meet for the biggest sellers: with hundreds
+of orders, a few late or badly reviewed orders are almost unavoidable. Only 1 of the 50 sellers with
+the highest revenue is Gold. The tiers measure **service quality**, not size.
+
 ## Known limitations of the data
 
 ### City names
