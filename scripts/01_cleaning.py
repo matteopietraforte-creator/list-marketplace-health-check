@@ -46,12 +46,36 @@ def clean_city_names(city_column):
     """
     Clean a column of city names.
 
-    The names are converted to lowercase, spaces at the start and at the
-    end are removed, and two or more spaces in a row become one space.
+    1. The names are converted to lowercase, spaces at the start and at the
+       end are removed, and two or more spaces in a row become one space.
+    2. Some sellers wrote the state after the city, for example
+       "sao paulo - sp", "sao paulo/sp" or "sao paulo, sp". We keep only
+       the part before the separator, so all of them become "sao paulo".
+    3. Values that are not cities (an e-mail address, or only digits)
+       become "unknown".
     """
+    # Step 1: lowercase and extra spaces
     city_column = city_column.str.lower()
     city_column = city_column.str.strip()
     city_column = city_column.str.replace(r"\s+", " ", regex=True)
+
+    # Step 2: remove the state written after the city.
+    # split() cuts the text into a list of pieces at the separator,
+    # and .str[0] keeps only the first piece (the city).
+    # We do not split on "-" without spaces, because many real city names
+    # contain it (for example "ji-parana" or "mogi-mirim").
+    separators = ["/", "\\", ",", " - "]
+    for separator in separators:
+        city_column = city_column.str.split(separator, regex=False).str[0]
+    city_column = city_column.str.strip()
+
+    # Step 3: values that are not city names become "unknown".
+    # We check for "only digits" and not for "any digit", because there is
+    # a real place with a number in its name ("quilometro 14 do mutum").
+    is_email = city_column.str.contains("@", regex=False)
+    is_only_digits = city_column.str.isdigit()
+    city_column.loc[is_email | is_only_digits] = "unknown"
+
     return city_column
 
 
@@ -97,11 +121,13 @@ def clean_orders(orders):
 
     # Subtracting two dates gives a time difference; .dt.days keeps
     # only the number of whole days. Missing dates give a missing result.
+    # "Int64" (with a capital I) is the pandas integer type that allows
+    # missing values, so in the CSV we get 8 and not 8.0.
     delivery_time = orders["order_delivered_customer_date"] - orders["order_purchase_timestamp"]
-    orders["delivery_days"] = delivery_time.dt.days
+    orders["delivery_days"] = delivery_time.dt.days.astype("Int64")
 
     delay_time = orders["order_delivered_customer_date"] - orders["order_estimated_delivery_date"]
-    orders["delay_days"] = delay_time.dt.days
+    orders["delay_days"] = delay_time.dt.days.astype("Int64")
 
     # is_late is True/False, and empty when the order has no delivery date.
     # The "boolean" type is the pandas True/False type that allows empty values.
@@ -161,8 +187,12 @@ def clean_order_reviews(order_reviews):
     Clean the order reviews table.
 
     - The two date columns are converted to datetime.
-    - Reviews with the same review_id are duplicates: only the first one
-      is kept.
+    - The same review_id can appear in more than one row: this is not an
+      error, because one review can refer to more than one order (for
+      example when a customer made several orders at the same time and
+      wrote one review). So we keep these rows, and each order keeps its
+      review. We remove only the rows where the pair (review_id, order_id)
+      is repeated, because those are real duplicates.
     - Missing comment titles and messages are normal (the customer did not
       write a comment), so they are left empty.
     """
@@ -171,9 +201,12 @@ def clean_order_reviews(order_reviews):
     order_reviews["review_creation_date"] = pd.to_datetime(order_reviews["review_creation_date"])
     order_reviews["review_answer_timestamp"] = pd.to_datetime(order_reviews["review_answer_timestamp"])
 
-    duplicated_ids = order_reviews["review_id"].duplicated()
-    print("order_reviews: duplicated review_id rows removed:", duplicated_ids.sum())
-    order_reviews = order_reviews.drop_duplicates(subset="review_id", keep="first")
+    repeated_ids = order_reviews["review_id"].duplicated()
+    print("order_reviews: rows with a repeated review_id (kept):", repeated_ids.sum())
+
+    duplicated_pairs = order_reviews.duplicated(subset=["review_id", "order_id"])
+    print("order_reviews: duplicated (review_id, order_id) rows removed:", duplicated_pairs.sum())
+    order_reviews = order_reviews.drop_duplicates(subset=["review_id", "order_id"], keep="first")
 
     return order_reviews
 
@@ -262,6 +295,60 @@ def clean_geolocation(geolocation):
 
 
 # ---------------------------------------------------------------------------
+# Sanity checks on the cleaned tables
+# ---------------------------------------------------------------------------
+
+def sanity_checks(orders, order_items, order_reviews, products, sellers):
+    """
+    Print some checks on the cleaned tables and return the orders table.
+
+    1. Order status and delivery date must agree.
+    2. delivery_days cannot be negative: the fix is applied to the orders.
+    3. The keys used to join the tables (order_id, product_id, seller_id)
+       must exist in the main tables, otherwise a JOIN in SQL loses rows.
+    4. How many orders have no review.
+    """
+    orders = orders.copy()
+
+    print()
+    print("Sanity checks")
+    print("-------------")
+
+    # Check 1: status and delivery date
+    is_delivered = orders["order_status"] == "delivered"
+    has_delivery_date = orders["order_delivered_customer_date"].notna()
+    print("Orders 'delivered' without a delivery date:", (is_delivered & ~has_delivery_date).sum())
+    print("Orders with a delivery date but status not 'delivered':", (~is_delivered & has_delivery_date).sum())
+
+    # Check 2: delivery before purchase.
+    # A delivery cannot happen before the purchase, so a negative value
+    # means that one of the two dates is wrong. We do not know which one,
+    # so we set the value to missing instead of keeping a wrong number.
+    negative_delivery = orders["delivery_days"] < 0
+    # fillna(False) is needed because the comparison is empty (NA)
+    # for orders without a delivery date
+    negative_delivery = negative_delivery.fillna(False)
+    print("Orders with negative delivery_days (set to missing):", negative_delivery.sum())
+    orders.loc[negative_delivery, "delivery_days"] = pd.NA
+
+    # Check 3: keys for the future JOINs in SQL.
+    # isin() is True when the value exists in the other table;
+    # the ~ symbol means "not", so we count the values that do NOT exist.
+    missing_orders = ~order_items["order_id"].isin(orders["order_id"])
+    missing_products = ~order_items["product_id"].isin(products["product_id"])
+    missing_sellers = ~order_items["seller_id"].isin(sellers["seller_id"])
+    print("order_items rows with an order_id not in orders:", missing_orders.sum())
+    print("order_items rows with a product_id not in products:", missing_products.sum())
+    print("order_items rows with a seller_id not in sellers:", missing_sellers.sum())
+
+    # Check 4: orders without a review
+    has_review = orders["order_id"].isin(order_reviews["order_id"])
+    print("Orders without a review:", (~has_review).sum(), "out of", len(orders))
+
+    return orders
+
+
+# ---------------------------------------------------------------------------
 # Main program
 # ---------------------------------------------------------------------------
 
@@ -292,6 +379,15 @@ def main():
     customers_clean = clean_customers(customers)
     sellers_clean = clean_sellers(sellers)
     geolocation_clean = clean_geolocation(geolocation)
+
+    # Check the cleaned tables (this can also fix some values in orders)
+    orders_clean = sanity_checks(
+        orders_clean,
+        order_items_clean,
+        order_reviews_clean,
+        products_clean,
+        sellers_clean,
+    )
 
     # Save the cleaned tables
     save_csv(orders_clean, "orders.csv")
