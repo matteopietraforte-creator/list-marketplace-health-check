@@ -20,14 +20,12 @@ Run it from the project folder with:
     python scripts/business_logic.py
 """
 
-from pathlib import Path
-
+import numpy as np
 import pandas as pd
 
 
-# Folders used by the script
-PROJECT_DIR = Path(__file__).resolve().parent.parent
-PROCESSED_DIR = PROJECT_DIR / "data" / "processed"
+# Folder of the cleaned files (the script is run from the project folder)
+PROCESSED_DIR = "data/processed/"
 
 # Analysis period chosen in Step 3 (the end date is excluded)
 START_DATE = "2017-01-01"
@@ -117,7 +115,7 @@ def seller_scorecard(df):
     # pair (seller, order) before counting.
     seller_orders = df.drop_duplicates(subset=["seller_id", "order_id"])
 
-    # mean() of is_late (True/False) is the share of late orders; orders
+    # mean() of is_late (1 = late, 0 = on time) is the share of late orders; orders
     # that were not delivered have an empty is_late and are not counted
     order_numbers = seller_orders.groupby("seller_id").agg(
         orders=("order_id", "count"),
@@ -196,17 +194,18 @@ def assign_tiers(scorecard):
     # many and very small, so they would pull the median down and almost
     # every rated seller would be "above the median".
     rated_sellers = scorecard[scorecard["orders"] >= MIN_ORDERS]
-    revenue_median = rated_sellers["revenue"].median()
+    revenue_median = np.median(rated_sellers["revenue"])
+
+    # .values gives the column as a NumPy array, so values[i] is the
+    # value of the seller in position i
+    revenues = scorecard["revenue"].values
+    scores = scorecard["avg_review_score"].values
+    late_rates = scorecard["late_percent"].values
+    orders = scorecard["orders"].values
 
     tiers = []
-    for index, row in scorecard.iterrows():
-        tier = seller_tier(
-            row["revenue"],
-            row["avg_review_score"],
-            row["late_percent"],
-            row["orders"],
-            revenue_median,
-        )
+    for i in range(len(scorecard)):
+        tier = seller_tier(revenues[i], scores[i], late_rates[i], orders[i], revenue_median)
         tiers.append(tier)
 
     scorecard["tier"] = tiers
@@ -224,10 +223,11 @@ def monthly_growth(monthly_revenue):
     monthly_revenue is a pandas Series with one value per month, in order.
     growth = (this month - previous month) / previous month * 100
 
-    The first month has no previous month, so its growth is None.
-    If the previous month is 0 we cannot divide, so the growth is None.
+    Returns a list with one value per month. The first month has no
+    previous month, so its growth is None. If the previous month is 0 we
+    cannot divide, so the growth is None.
     """
-    values = monthly_revenue.to_list()
+    values = monthly_revenue.values
 
     growth = [None]  # first month
     for i in range(1, len(values)):
@@ -238,7 +238,7 @@ def monthly_growth(monthly_revenue):
         else:
             growth.append((current - previous) / previous * 100)
 
-    return pd.Series(growth, index=monthly_revenue.index, name="growth_percent")
+    return growth
 
 
 # ---------------------------------------------------------------------------
@@ -253,9 +253,9 @@ def load_sales_lines():
     without canceled and unavailable orders, and one review score per order
     (the mean of its reviews, because some orders have more than one).
     """
-    orders = pd.read_csv(PROCESSED_DIR / "orders.csv", dtype={"is_late": "boolean"})
-    order_items = pd.read_csv(PROCESSED_DIR / "order_items.csv")
-    order_reviews = pd.read_csv(PROCESSED_DIR / "order_reviews.csv")
+    orders = pd.read_csv(PROCESSED_DIR + "orders.csv")
+    order_items = pd.read_csv(PROCESSED_DIR + "order_items.csv")
+    order_reviews = pd.read_csv(PROCESSED_DIR + "order_reviews.csv")
 
     orders["order_purchase_timestamp"] = pd.to_datetime(orders["order_purchase_timestamp"])
 
@@ -265,8 +265,8 @@ def load_sales_lines():
     lines = lines.merge(reviews_per_order, on="order_id", how="left")
 
     in_period = (lines["order_purchase_timestamp"] >= START_DATE) & (lines["order_purchase_timestamp"] < END_DATE)
-    not_sold = lines["order_status"].isin(["canceled", "unavailable"])
-    lines = lines[in_period & ~not_sold]
+    sold = (lines["order_status"] != "canceled") & (lines["order_status"] != "unavailable")
+    lines = lines[in_period & sold]
 
     return lines
 
@@ -299,15 +299,15 @@ if __name__ == "__main__":
     delivery_classes = []
     for delay in one_row_per_order["delay_days"]:
         delivery_classes.append(classify_delivery(delay))
-    print(pd.Series(delivery_classes).value_counts())
+    classes_table = pd.DataFrame({"delivery_class": delivery_classes})
+    print(classes_table["delivery_class"].value_counts())
 
     print()
     print("3. seller_scorecard")
     print("-------------------")
     scorecard = seller_scorecard(lines)
     print("Sellers:", len(scorecard))
-    # to_string() prints all the columns, without "..." in the middle
-    print(scorecard.head().round(2).to_string())
+    print(scorecard.head())
 
     print()
     print("4. seller_tier")
@@ -324,7 +324,7 @@ if __name__ == "__main__":
     print("---------------")
     scorecard = assign_tiers(scorecard)
     rated_sellers = scorecard[scorecard["orders"] >= MIN_ORDERS]
-    print("Median revenue of the sellers with at least", MIN_ORDERS, "orders (BRL):", round(rated_sellers["revenue"].median(), 2))
+    print("Median revenue of the sellers with at least", MIN_ORDERS, "orders (BRL):", round(np.median(rated_sellers["revenue"]), 2))
     print(scorecard["tier"].value_counts())
     print()
     print("Values by tier:")
@@ -336,22 +336,22 @@ if __name__ == "__main__":
         mean_score=("avg_review_score", "mean"),
         mean_late_percent=("late_percent", "mean"),
     )
-    print(tier_summary.round(2).to_string())
+    print(tier_summary)
 
     print()
     print("Tiers of the 50 sellers with the highest revenue:")
     top50 = scorecard.sort_values("revenue", ascending=False).head(50)
     print(top50["tier"].value_counts())
 
-    scorecard.to_csv(PROCESSED_DIR / "seller_scorecard.csv", index=False)
+    scorecard.to_csv(PROCESSED_DIR + "seller_scorecard.csv", index=False)
     print()
-    print("Scorecard saved in:", PROCESSED_DIR / "seller_scorecard.csv")
+    print("Scorecard saved in:", PROCESSED_DIR + "seller_scorecard.csv")
 
     print()
     print("6. monthly_growth")
     print("-----------------")
     lines["purchase_month"] = lines["order_purchase_timestamp"].dt.to_period("M")
     monthly_revenue = lines.groupby("purchase_month")["price"].sum()
-    growth = monthly_growth(monthly_revenue)
-    monthly_table = pd.DataFrame({"revenue": monthly_revenue, "growth_percent": growth})
-    print(monthly_table.round(1))
+    monthly_table = pd.DataFrame({"revenue": monthly_revenue})
+    monthly_table["growth_percent"] = monthly_growth(monthly_revenue)
+    print(monthly_table)

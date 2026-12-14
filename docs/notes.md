@@ -6,11 +6,39 @@ Notes collected during the project, to be used later in the README.
 
 - **Numbered files** (`01_cleaning.py`, `02_eda.ipynb`, ...) are steps to be **run in order**:
   each one uses the output of the previous ones.
-- **Files without a number** (`business_logic.py`) are **modules**: they contain functions that
-  other files import (for example `from business_logic import seller_tier`). A Python file whose
-  name starts with a digit cannot be imported with a normal `import`, so modules never have a number.
-  `business_logic.py` can also be run directly: its examples regenerate
+- **Files without a number** (`business_logic.py`, `sql_setup.py`, `sql_queries.py`) are **modules**:
+  they contain functions that other files import (for example `from business_logic import seller_tier`).
+  A Python file whose name starts with a digit cannot be imported with a normal `import`, so modules
+  never have a number. `business_logic.py` can also be run directly: its examples regenerate
   `data/processed/seller_scorecard.csv` (run it after `01_cleaning.py`).
+- All the scripts are run **from the project folder** (for example `python scripts/01_cleaning.py`),
+  because the paths are written as simple text relative to it (`data/processed/...`).
+  The notebook is in `scripts/`, so it uses `../data/processed/`.
+
+## Order of execution
+
+1. `python scripts/01_cleaning.py` – raw CSV files → cleaned CSV files
+2. `scripts/02_eda.ipynb` – exploratory analysis and matrix operations (Run All)
+3. `python scripts/business_logic.py` – seller scorecard and tiers → `seller_scorecard.csv`
+4. `python scripts/04_sql_check.py` – builds `data/olist.db` and checks SQL against pandas
+
+## SQLite database (`scripts/sql_setup.py`, `scripts/sql_queries.py`)
+
+- 9 tables with `PRIMARY KEY` and `FOREIGN KEY` (foreign keys switched on with `PRAGMA foreign_keys = ON`).
+  `order_items`, `order_payments` and `order_reviews` have no column that is unique by itself, so they
+  have an extra `id INTEGER PRIMARY KEY AUTOINCREMENT`.
+- The zip code prefixes are not foreign keys to `geolocation`, because some prefixes are missing there.
+- **Rebuilding the database:** `build_database` creates the tables only if they do not exist yet
+  (if `CREATE TABLE` fails, the database is already there and nothing is done). After changing the
+  CSV files (for example after running `01_cleaning.py` or `business_logic.py` again), **delete
+  `data/olist.db`** and run `04_sql_check.py` again; the SQL–pandas comparisons show "DIFFERENT" if
+  the database is older than the CSV files.
+- Queries join **at most 3 tables**. The month of a date is computed in pandas, not in SQL; top N and
+  the minimum number of orders are applied in pandas after the query.
+- In `satisfaction_by_state`, the late rate counts every order once (orders + customers), while the
+  mean review score counts every review once (an order with two reviews counts twice). In the EDA
+  notebook (Section 6, late vs on-time orders) the score of an order is the mean of its reviews
+  instead, because there we compare orders.
 
 ## Seller tiers (`scripts/business_logic.py`)
 

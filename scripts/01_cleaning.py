@@ -10,15 +10,13 @@ Run it from the project folder with:
     python scripts/01_cleaning.py
 """
 
-from pathlib import Path
-
+import numpy as np
 import pandas as pd
 
 
-# Folders used by the script (paths are relative to the project folder)
-PROJECT_DIR = Path(__file__).resolve().parent.parent
-RAW_DIR = PROJECT_DIR / "data" / "raw"
-PROCESSED_DIR = PROJECT_DIR / "data" / "processed"
+# Folders used by the script (the script is run from the project folder)
+RAW_DIR = "data/raw/"
+PROCESSED_DIR = "data/processed/"
 
 # Approximate limits of Brazil (northernmost, southernmost,
 # westernmost and easternmost points of the country)
@@ -34,12 +32,12 @@ BRAZIL_LNG_MAX = -34.79
 
 def load_csv(file_name):
     """Read one CSV file from the raw data folder and return a DataFrame."""
-    return pd.read_csv(RAW_DIR / file_name)
+    return pd.read_csv(RAW_DIR + file_name)
 
 
 def save_csv(df, file_name):
     """Save a DataFrame as a CSV file in the processed data folder."""
-    df.to_csv(PROCESSED_DIR / file_name, index=False)
+    df.to_csv(PROCESSED_DIR + file_name, index=False)
 
 
 def clean_city_names(city_column):
@@ -102,7 +100,7 @@ def clean_orders(orders):
     - delivery_days: days between the purchase and the delivery to the customer.
     - delay_days: days between the estimated delivery date and the real one
       (a positive number means the order arrived late).
-    - is_late: True if the order arrived after the estimated date.
+    - is_late: 1 if the order arrived after the estimated date, 0 if not.
 
     Orders without a delivery date (for example canceled or not yet
     delivered) are kept: their three new columns stay empty.
@@ -121,18 +119,20 @@ def clean_orders(orders):
 
     # Subtracting two dates gives a time difference; .dt.days keeps
     # only the number of whole days. Missing dates give a missing result.
-    # "Int64" (with a capital I) is the pandas integer type that allows
-    # missing values, so in the CSV we get 8 and not 8.0.
+    # The columns are decimal numbers (float), because a column of whole
+    # numbers cannot contain missing values: in the CSV we get 8.0, not 8.
     delivery_time = orders["order_delivered_customer_date"] - orders["order_purchase_timestamp"]
-    orders["delivery_days"] = delivery_time.dt.days.astype("Int64")
+    orders["delivery_days"] = delivery_time.dt.days
 
     delay_time = orders["order_delivered_customer_date"] - orders["order_estimated_delivery_date"]
-    orders["delay_days"] = delay_time.dt.days.astype("Int64")
+    orders["delay_days"] = delay_time.dt.days
 
-    # is_late is True/False, and empty when the order has no delivery date.
-    # The "boolean" type is the pandas True/False type that allows empty values.
-    orders["is_late"] = (orders["delay_days"] > 0).astype("boolean")
-    orders.loc[orders["delay_days"].isna(), "is_late"] = pd.NA
+    # is_late is 1 (late) or 0 (on time). np.where(condition, a, b) gives a
+    # where the condition is true and b where it is false.
+    # A missing delay gives False in the comparison, so after np.where we
+    # set is_late back to empty for the orders without a delivery date.
+    orders["is_late"] = np.where(orders["delay_days"] > 0, 1.0, 0.0)
+    orders.loc[orders["delay_days"].isna(), "is_late"] = None
 
     return orders
 
@@ -201,12 +201,14 @@ def clean_order_reviews(order_reviews):
     order_reviews["review_creation_date"] = pd.to_datetime(order_reviews["review_creation_date"])
     order_reviews["review_answer_timestamp"] = pd.to_datetime(order_reviews["review_answer_timestamp"])
 
-    repeated_ids = order_reviews["review_id"].duplicated()
-    print("order_reviews: rows with a repeated review_id (kept):", repeated_ids.sum())
+    # Number of rows minus number of different review_id = rows that
+    # repeat a review_id already seen
+    repeated_ids = len(order_reviews) - order_reviews["review_id"].nunique()
+    print("order_reviews: rows with a repeated review_id (kept):", repeated_ids)
 
-    duplicated_pairs = order_reviews.duplicated(subset=["review_id", "order_id"])
-    print("order_reviews: duplicated (review_id, order_id) rows removed:", duplicated_pairs.sum())
+    rows_before = len(order_reviews)
     order_reviews = order_reviews.drop_duplicates(subset=["review_id", "order_id"], keep="first")
+    print("order_reviews: duplicated (review_id, order_id) rows removed:", rows_before - len(order_reviews))
 
     return order_reviews
 
@@ -249,7 +251,10 @@ def clean_products(products, translation):
         products[column] = products[column].fillna(category_median)
 
         # If some values are still missing, use the median of all products
-        products[column] = products[column].fillna(products[column].median())
+        # (dropna first, because np.median of a column with missing values
+        # would be missing too)
+        overall_median = np.median(products[column].dropna())
+        products[column] = products[column].fillna(overall_median)
 
     return products
 
@@ -283,8 +288,9 @@ def clean_geolocation(geolocation):
         & (geolocation["geolocation_lng"] >= BRAZIL_LNG_MIN)
         & (geolocation["geolocation_lng"] <= BRAZIL_LNG_MAX)
     )
-    print("geolocation: rows outside Brazil removed:", (~inside_brazil).sum())
+    rows_before = len(geolocation)
     geolocation = geolocation[inside_brazil]
+    print("geolocation: rows outside Brazil removed:", rows_before - len(geolocation))
 
     geolocation = geolocation.groupby("geolocation_zip_code_prefix", as_index=False).agg(
         geolocation_lat=("geolocation_lat", "mean"),
@@ -314,22 +320,20 @@ def sanity_checks(orders, order_items, order_reviews, products, sellers):
     print("Sanity checks")
     print("-------------")
 
-    # Check 1: status and delivery date
+    # Check 1: status and delivery date (the ~ symbol means "not")
     is_delivered = orders["order_status"] == "delivered"
-    has_delivery_date = orders["order_delivered_customer_date"].notna()
-    print("Orders 'delivered' without a delivery date:", (is_delivered & ~has_delivery_date).sum())
-    print("Orders with a delivery date but status not 'delivered':", (~is_delivered & has_delivery_date).sum())
+    missing_date = orders["order_delivered_customer_date"].isna()
+    print("Orders 'delivered' without a delivery date:", (is_delivered & missing_date).sum())
+    print("Orders with a delivery date but status not 'delivered':", (~is_delivered & ~missing_date).sum())
 
     # Check 2: delivery before purchase.
     # A delivery cannot happen before the purchase, so a negative value
     # means that one of the two dates is wrong. We do not know which one,
     # so we set the value to missing instead of keeping a wrong number.
+    # (A missing delivery_days gives False in the comparison.)
     negative_delivery = orders["delivery_days"] < 0
-    # fillna(False) is needed because the comparison is empty (NA)
-    # for orders without a delivery date
-    negative_delivery = negative_delivery.fillna(False)
     print("Orders with negative delivery_days (set to missing):", negative_delivery.sum())
-    orders.loc[negative_delivery, "delivery_days"] = pd.NA
+    orders.loc[negative_delivery, "delivery_days"] = None
 
     # Check 3: keys for the future JOINs in SQL.
     # isin() is True when the value exists in the other table;
@@ -354,7 +358,6 @@ def sanity_checks(orders, order_items, order_reviews, products, sellers):
 
 def main():
     """Load, clean and save all the tables, then print the cleaning report."""
-    PROCESSED_DIR.mkdir(parents=True, exist_ok=True)
     report = []
 
     # Read the raw files
@@ -413,7 +416,7 @@ def main():
     print()
     print("Cleaning report")
     print("---------------")
-    print(report.to_string(index=False))
+    print(report)
     print()
     print("Cleaned files saved in:", PROCESSED_DIR)
 

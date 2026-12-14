@@ -2,19 +2,18 @@
 Step 5 - SQL queries.
 
 One function for each query. Every function receives an open connection
-to the SQLite database (see sql_setup.py) and returns a pandas DataFrame,
-using pd.read_sql_query with parameters (?).
+to the SQLite database (see sql_setup.py), runs the query with parameters
+(?), reads the result with fetchall and returns a pandas DataFrame.
 
 Common rules of the queries (the same as in the pandas analysis of Step 3):
 - only orders purchased in the analysis period, January 2017 - August 2018;
 - for sales, canceled and unavailable orders are not counted;
-- revenue = sum of the product prices (price), without the shipping cost.
+- revenue = sum of the product prices (price), without the shipping cost;
+- at most 3 tables in one query.
 
-Optional filters (state, category): when the value is None the filter is
-switched off. In SQL this is written as
-    (? IS NULL OR c.customer_state = ?)
-and the same value is passed twice: if it is None, "? IS NULL" is true and
-the row is kept; otherwise the second part checks the state.
+Optional filters (for example the state): the function starts from the
+base query and, only if a value is chosen, adds " AND ... = ?" to the SQL
+text and the value to the list of parameters.
 """
 
 import sqlite3
@@ -35,102 +34,128 @@ def open_connection(db_path):
     return connection
 
 
+def run_query(connection, sql, params, columns):
+    """
+    Run a query and return the result as a DataFrame.
+
+    fetchall() returns a list of rows (one tuple per row); the column names
+    are given by us, in the same order as in the SELECT.
+    """
+    cursor = connection.cursor()
+    cursor.execute(sql, params)
+    rows = cursor.fetchall()
+    return pd.DataFrame(rows, columns=columns)
+
+
 # ---------------------------------------------------------------------------
 # a. Revenue and orders by category
 # ---------------------------------------------------------------------------
 
-def sales_by_category(connection, top_n=10, state=None):
+def sales_by_category(connection, top_n=10):
     """
     Revenue and number of orders for each product category (top N by revenue).
 
     Tables: order_items (price of each product sold) + products (category)
     + orders (purchase date and status, for the period and the canceled
-    orders) + customers (state, for the optional state filter).
+    orders). COUNT(DISTINCT ...) counts every order once, also when it has
+    more products of the same category.
+    The rows are sorted by revenue in SQL; the first top_n rows are kept
+    in Python with rows[:top_n].
     """
     sql = """
-        SELECT
-            p.product_category_name_english AS category,
-            SUM(oi.price)                   AS revenue,
-            COUNT(DISTINCT oi.order_id)     AS orders
-        FROM order_items AS oi
-        JOIN products  AS p ON p.product_id  = oi.product_id
-        JOIN orders    AS o ON o.order_id    = oi.order_id
-        JOIN customers AS c ON c.customer_id = o.customer_id
-        WHERE o.order_purchase_timestamp >= ?
-          AND o.order_purchase_timestamp < ?
-          AND o.order_status NOT IN ('canceled', 'unavailable')
-          AND (? IS NULL OR c.customer_state = ?)
-        GROUP BY p.product_category_name_english
-        ORDER BY revenue DESC
-        LIMIT ?
+        SELECT products.product_category_name_english,
+               SUM(order_items.price),
+               COUNT(DISTINCT order_items.order_id)
+        FROM order_items
+        JOIN products ON products.product_id = order_items.product_id
+        JOIN orders   ON orders.order_id     = order_items.order_id
+        WHERE orders.order_purchase_timestamp >= ?
+          AND orders.order_purchase_timestamp < ?
+          AND orders.order_status != 'canceled'
+          AND orders.order_status != 'unavailable'
+        GROUP BY products.product_category_name_english
+        ORDER BY SUM(order_items.price) DESC
     """
-    params = [START_DATE, END_DATE, state, state, top_n]
-    return pd.read_sql_query(sql, connection, params=params)
+    params = [START_DATE, END_DATE]
+
+    cursor = connection.cursor()
+    cursor.execute(sql, params)
+    rows = cursor.fetchall()
+    rows = rows[:top_n]  # keep only the first top_n categories
+    return pd.DataFrame(rows, columns=["category", "revenue", "orders"])
 
 
 # ---------------------------------------------------------------------------
 # b. Revenue by customer state
 # ---------------------------------------------------------------------------
 
-def sales_by_state(connection, category=None):
+def sales_by_state(connection):
     """
     Revenue and number of orders for each customer state.
 
-    Tables: orders + order_items (prices) + customers (state of the
-    customer); products is joined only for the optional category filter.
+    Tables: orders (period and status) + order_items (prices)
+    + customers (state of the customer).
     """
     sql = """
-        SELECT
-            c.customer_state            AS state,
-            SUM(oi.price)               AS revenue,
-            COUNT(DISTINCT o.order_id)  AS orders
-        FROM orders AS o
-        JOIN order_items AS oi ON oi.order_id   = o.order_id
-        JOIN customers   AS c  ON c.customer_id = o.customer_id
-        JOIN products    AS p  ON p.product_id  = oi.product_id
-        WHERE o.order_purchase_timestamp >= ?
-          AND o.order_purchase_timestamp < ?
-          AND o.order_status NOT IN ('canceled', 'unavailable')
-          AND (? IS NULL OR p.product_category_name_english = ?)
-        GROUP BY c.customer_state
-        ORDER BY revenue DESC
+        SELECT customers.customer_state,
+               SUM(order_items.price),
+               COUNT(DISTINCT orders.order_id)
+        FROM orders
+        JOIN order_items ON order_items.order_id = orders.order_id
+        JOIN customers   ON customers.customer_id = orders.customer_id
+        WHERE orders.order_purchase_timestamp >= ?
+          AND orders.order_purchase_timestamp < ?
+          AND orders.order_status != 'canceled'
+          AND orders.order_status != 'unavailable'
+        GROUP BY customers.customer_state
+        ORDER BY SUM(order_items.price) DESC
     """
-    params = [START_DATE, END_DATE, category, category]
-    return pd.read_sql_query(sql, connection, params=params)
+    params = [START_DATE, END_DATE]
+    return run_query(connection, sql, params, ["state", "revenue", "orders"])
 
 
 # ---------------------------------------------------------------------------
 # c. Revenue and orders by month
 # ---------------------------------------------------------------------------
 
-def sales_by_month(connection, state=None, category=None):
+def sales_by_month(connection, state=None):
     """
     Revenue and number of orders for each month of purchase.
 
-    strftime('%Y-%m', date) keeps only year and month of the date (for
-    example "2017-11"), so GROUP BY puts together all the orders of a month.
-    Tables: orders + order_items, plus customers and products for the
-    optional filters.
+    Tables: orders (date, period, status) + order_items (prices)
+    + customers (state, for the optional filter).
+    SQL returns one row per product sold with its purchase date; the rows
+    are then grouped by month in pandas (.dt.to_period("M") keeps year
+    and month of a date).
     """
     sql = """
-        SELECT
-            strftime('%Y-%m', o.order_purchase_timestamp) AS month,
-            SUM(oi.price)                                  AS revenue,
-            COUNT(DISTINCT o.order_id)                     AS orders
-        FROM orders AS o
-        JOIN order_items AS oi ON oi.order_id   = o.order_id
-        JOIN customers   AS c  ON c.customer_id = o.customer_id
-        JOIN products    AS p  ON p.product_id  = oi.product_id
-        WHERE o.order_purchase_timestamp >= ?
-          AND o.order_purchase_timestamp < ?
-          AND o.order_status NOT IN ('canceled', 'unavailable')
-          AND (? IS NULL OR c.customer_state = ?)
-          AND (? IS NULL OR p.product_category_name_english = ?)
-        GROUP BY month
-        ORDER BY month
+        SELECT orders.order_purchase_timestamp,
+               orders.order_id,
+               order_items.price
+        FROM orders
+        JOIN order_items ON order_items.order_id = orders.order_id
+        JOIN customers   ON customers.customer_id = orders.customer_id
+        WHERE orders.order_purchase_timestamp >= ?
+          AND orders.order_purchase_timestamp < ?
+          AND orders.order_status != 'canceled'
+          AND orders.order_status != 'unavailable'
     """
-    params = [START_DATE, END_DATE, state, state, category, category]
-    return pd.read_sql_query(sql, connection, params=params)
+    params = [START_DATE, END_DATE]
+
+    # Optional filter: added only if a state is chosen
+    if state is not None:
+        sql = sql + " AND customers.customer_state = ?"
+        params.append(state)
+
+    lines = run_query(connection, sql, params, ["purchase_timestamp", "order_id", "price"])
+
+    # Group by month in pandas
+    lines["month"] = pd.to_datetime(lines["purchase_timestamp"]).dt.to_period("M").astype(str)
+    result = lines.groupby("month", as_index=False).agg(
+        revenue=("price", "sum"),
+        orders=("order_id", "nunique"),
+    )
+    return result
 
 
 # ---------------------------------------------------------------------------
@@ -141,128 +166,91 @@ def satisfaction_by_state(connection):
     """
     Mean review score and % of late orders for each customer state.
 
-    Tables: orders + customers (state) + order_reviews (score).
-    Some orders have more than one review, so the reviews are first reduced
-    to one score per order (the mean) in a subquery; otherwise those orders
-    would be counted twice. LEFT JOIN keeps the orders without a review.
+    Two queries, merged in pandas:
 
-    AVG ignores NULL values: AVG(r.review_score) uses only orders with a
-    review, and AVG(o.is_late) uses only delivered orders (1 = late, 0 = on
-    time), so it gives the share of late orders.
+    1. Late orders - tables: orders + customers. Every order is one row, so
+       every order counts once. is_late is 1 (late), 0 (on time) or NULL
+       (not delivered): AVG ignores NULL, so AVG(is_late) is the share of
+       late orders among the delivered ones, and * 100 gives a percentage.
+
+    2. Review score - tables: orders + customers + order_reviews. Every
+       review counts once (an order with two reviews counts twice).
     """
-    sql = """
-        SELECT
-            c.customer_state          AS state,
-            COUNT(o.order_id)         AS orders,
-            AVG(r.review_score)       AS avg_review_score,
-            AVG(o.is_late) * 100      AS late_percent
-        FROM orders AS o
-        JOIN customers AS c ON c.customer_id = o.customer_id
-        LEFT JOIN (
-            SELECT order_id, AVG(review_score) AS review_score
-            FROM order_reviews
-            GROUP BY order_id
-        ) AS r ON r.order_id = o.order_id
-        WHERE o.order_purchase_timestamp >= ?
-          AND o.order_purchase_timestamp < ?
-        GROUP BY c.customer_state
-        ORDER BY late_percent DESC
+    late_sql = """
+        SELECT customers.customer_state,
+               COUNT(orders.order_id),
+               AVG(orders.is_late) * 100
+        FROM orders
+        JOIN customers ON customers.customer_id = orders.customer_id
+        WHERE orders.order_purchase_timestamp >= ?
+          AND orders.order_purchase_timestamp < ?
+        GROUP BY customers.customer_state
+    """
+    score_sql = """
+        SELECT customers.customer_state,
+               AVG(order_reviews.review_score)
+        FROM orders
+        JOIN customers     ON customers.customer_id = orders.customer_id
+        JOIN order_reviews ON order_reviews.order_id = orders.order_id
+        WHERE orders.order_purchase_timestamp >= ?
+          AND orders.order_purchase_timestamp < ?
+        GROUP BY customers.customer_state
     """
     params = [START_DATE, END_DATE]
-    return pd.read_sql_query(sql, connection, params=params)
+
+    late = run_query(connection, late_sql, params, ["state", "orders", "late_percent"])
+    score = run_query(connection, score_sql, params, ["state", "avg_review_score"])
+
+    result = late.merge(score, on="state", how="left")
+    result = result.sort_values("late_percent", ascending=False)
+    result = result.reset_index(drop=True)
+    return result
 
 
 # ---------------------------------------------------------------------------
-# e. Late orders by category and state (4 tables)
+# e. Best sellers with their tier
 # ---------------------------------------------------------------------------
 
-def late_by_category_and_state(connection, min_orders=30, state=None, category=None):
-    """
-    % of late orders for each pair (product category, customer state).
-
-    Four tables are joined:
-    - orders:      delivery status (is_late) and purchase date
-    - order_items: links each order to its products
-    - products:    category of the product
-    - customers:   state of the customer
-
-    An order with two products of the same category appears in two rows
-    after the JOIN, so we count orders with COUNT(DISTINCT o.order_id).
-    For the late orders, CASE WHEN keeps the order_id only when the order is
-    late (otherwise NULL, which COUNT ignores).
-    Only delivered orders are used (is_late is not NULL).
-    HAVING removes the pairs with fewer than min_orders orders, because a
-    percentage computed on very few orders is not reliable.
-    """
-    sql = """
-        SELECT
-            p.product_category_name_english                         AS category,
-            c.customer_state                                        AS state,
-            COUNT(DISTINCT o.order_id)                              AS delivered_orders,
-            COUNT(DISTINCT CASE WHEN o.is_late = 1 THEN o.order_id END) AS late_orders,
-            100.0 * COUNT(DISTINCT CASE WHEN o.is_late = 1 THEN o.order_id END)
-                  / COUNT(DISTINCT o.order_id)                      AS late_percent
-        FROM orders AS o
-        JOIN order_items AS oi ON oi.order_id   = o.order_id
-        JOIN products    AS p  ON p.product_id  = oi.product_id
-        JOIN customers   AS c  ON c.customer_id = o.customer_id
-        WHERE o.order_purchase_timestamp >= ?
-          AND o.order_purchase_timestamp < ?
-          AND o.is_late IS NOT NULL
-          AND (? IS NULL OR c.customer_state = ?)
-          AND (? IS NULL OR p.product_category_name_english = ?)
-        GROUP BY p.product_category_name_english, c.customer_state
-        HAVING COUNT(DISTINCT o.order_id) >= ?
-        ORDER BY late_percent DESC
-    """
-    params = [START_DATE, END_DATE, state, state, category, category, min_orders]
-    return pd.read_sql_query(sql, connection, params=params)
-
-
-# ---------------------------------------------------------------------------
-# f. Best sellers with their tier
-# ---------------------------------------------------------------------------
-
-def top_sellers(connection, top_n=20, min_orders=10, state=None):
+def top_sellers(connection, top_n=20, min_orders=10):
     """
     Sellers with the highest revenue, with their tier from the scorecard.
 
-    Tables: sellers (city and state) + seller_scorecard (tier, score, late
-    rate) + order_items (products sold) + orders (period and status).
-    GROUP BY computes revenue and orders of each seller; HAVING keeps only
-    the sellers with at least min_orders orders (HAVING filters the groups
-    after GROUP BY, while WHERE filters the rows before).
+    Tables: order_items (products sold) + orders (period and status)
+    + seller_scorecard (tier, mean score and late rate of Step 4).
+    GROUP BY computes revenue and number of orders of each seller.
+    Then, in pandas, we keep only the sellers with at least min_orders
+    orders and the first top_n rows.
     """
     sql = """
-        SELECT
-            s.seller_id                  AS seller_id,
-            s.seller_city                AS city,
-            s.seller_state               AS state,
-            sc.tier                      AS tier,
-            SUM(oi.price)                AS revenue,
-            COUNT(DISTINCT oi.order_id)  AS orders,
-            sc.avg_review_score          AS avg_review_score,
-            sc.late_percent              AS late_percent
-        FROM sellers AS s
-        JOIN seller_scorecard AS sc ON sc.seller_id = s.seller_id
-        JOIN order_items      AS oi ON oi.seller_id = s.seller_id
-        JOIN orders           AS o  ON o.order_id   = oi.order_id
-        WHERE o.order_purchase_timestamp >= ?
-          AND o.order_purchase_timestamp < ?
-          AND o.order_status NOT IN ('canceled', 'unavailable')
-          AND (? IS NULL OR s.seller_state = ?)
-        GROUP BY s.seller_id, s.seller_city, s.seller_state, sc.tier,
-                 sc.avg_review_score, sc.late_percent
-        HAVING COUNT(DISTINCT oi.order_id) >= ?
-        ORDER BY revenue DESC
-        LIMIT ?
+        SELECT order_items.seller_id,
+               seller_scorecard.tier,
+               SUM(order_items.price),
+               COUNT(DISTINCT order_items.order_id),
+               seller_scorecard.avg_review_score,
+               seller_scorecard.late_percent
+        FROM order_items
+        JOIN orders           ON orders.order_id = order_items.order_id
+        JOIN seller_scorecard ON seller_scorecard.seller_id = order_items.seller_id
+        WHERE orders.order_purchase_timestamp >= ?
+          AND orders.order_purchase_timestamp < ?
+          AND orders.order_status != 'canceled'
+          AND orders.order_status != 'unavailable'
+        GROUP BY order_items.seller_id, seller_scorecard.tier,
+                 seller_scorecard.avg_review_score, seller_scorecard.late_percent
+        ORDER BY SUM(order_items.price) DESC
     """
-    params = [START_DATE, END_DATE, state, state, min_orders, top_n]
-    return pd.read_sql_query(sql, connection, params=params)
+    params = [START_DATE, END_DATE]
+    columns = ["seller_id", "tier", "revenue", "orders", "avg_review_score", "late_percent"]
+    result = run_query(connection, sql, params, columns)
+
+    # Filter on the number of orders in pandas, after the query
+    result = result[result["orders"] >= min_orders]
+    result = result.head(top_n)
+    return result
 
 
 # ---------------------------------------------------------------------------
-# g. Share of revenue by payment method
+# f. Share of revenue by payment method
 # ---------------------------------------------------------------------------
 
 def payment_share(connection):
@@ -277,19 +265,19 @@ def payment_share(connection):
     the sum of all the amounts.
     """
     sql = """
-        SELECT
-            op.payment_type             AS payment_type,
-            COUNT(DISTINCT op.order_id) AS orders,
-            SUM(op.payment_value)       AS amount_paid
-        FROM order_payments AS op
-        JOIN orders AS o ON o.order_id = op.order_id
-        WHERE o.order_purchase_timestamp >= ?
-          AND o.order_purchase_timestamp < ?
-          AND o.order_status NOT IN ('canceled', 'unavailable')
-        GROUP BY op.payment_type
-        ORDER BY amount_paid DESC
+        SELECT order_payments.payment_type,
+               COUNT(DISTINCT order_payments.order_id),
+               SUM(order_payments.payment_value)
+        FROM order_payments
+        JOIN orders ON orders.order_id = order_payments.order_id
+        WHERE orders.order_purchase_timestamp >= ?
+          AND orders.order_purchase_timestamp < ?
+          AND orders.order_status != 'canceled'
+          AND orders.order_status != 'unavailable'
+        GROUP BY order_payments.payment_type
+        ORDER BY SUM(order_payments.payment_value) DESC
     """
     params = [START_DATE, END_DATE]
-    result = pd.read_sql_query(sql, connection, params=params)
+    result = run_query(connection, sql, params, ["payment_type", "orders", "amount_paid"])
     result["share_percent"] = result["amount_paid"] / result["amount_paid"].sum() * 100
     return result
