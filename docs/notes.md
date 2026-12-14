@@ -24,9 +24,11 @@ Notes collected during the project, to be used later in the README.
 
 ## SQLite database (`scripts/sql_setup.py`, `scripts/sql_queries.py`)
 
-- 9 tables with `PRIMARY KEY` and `FOREIGN KEY` (foreign keys switched on with `PRAGMA foreign_keys = ON`).
-  `order_items`, `order_payments` and `order_reviews` have no column that is unique by itself, so they
-  have an extra `id INTEGER PRIMARY KEY AUTOINCREMENT`.
+- 9 tables with `PRIMARY KEY` and `FOREIGN KEY`. The foreign keys declare the links between the
+  tables; the integrity of the keys is checked in pandas by `sanity_checks()` in `01_cleaning.py`
+  (every `order_id`, `product_id` and `seller_id` of `order_items` exists in its main table).
+- `order_items`, `order_payments` and `order_reviews` have no column that is unique by itself, so they
+  have an extra `id INTEGER PRIMARY KEY`, with the numbers 1 to n created in pandas before the insert.
 - The zip code prefixes are not foreign keys to `geolocation`, because some prefixes are missing there.
 - **Rebuilding the database:** `build_database` creates the tables only if they do not exist yet
   (if `CREATE TABLE` fails, the database is already there and nothing is done). After changing the
@@ -34,7 +36,8 @@ Notes collected during the project, to be used later in the README.
   `data/olist.db`** and run `04_sql_check.py` again; the SQL–pandas comparisons show "DIFFERENT" if
   the database is older than the CSV files.
 - Queries join **at most 3 tables**. The month of a date is computed in pandas, not in SQL; top N and
-  the minimum number of orders are applied in pandas after the query.
+  the minimum number of orders are applied in pandas after the query. In `top_sellers` the city and
+  state of the sellers are added with `pd.merge` after the query, from the `sellers` table.
 - In `satisfaction_by_state`, the late rate counts every order once (orders + customers), while the
   mean review score counts every review once (an order with two reviews counts twice). In the EDA
   notebook (Section 6, late vs on-time orders) the score of an order is the mean of its reviews

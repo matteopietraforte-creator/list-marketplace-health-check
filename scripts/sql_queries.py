@@ -28,9 +28,8 @@ END_DATE = "2018-09-01"
 
 
 def open_connection(db_path):
-    """Open a connection to the database with the foreign keys switched on."""
+    """Open a connection to the database."""
     connection = sqlite3.connect(db_path)
-    connection.execute("PRAGMA foreign_keys = ON")
     return connection
 
 
@@ -218,8 +217,12 @@ def top_sellers(connection, top_n=20, min_orders=10):
     Tables: order_items (products sold) + orders (period and status)
     + seller_scorecard (tier, mean score and late rate of Step 4).
     GROUP BY computes revenue and number of orders of each seller.
-    Then, in pandas, we keep only the sellers with at least min_orders
-    orders and the first top_n rows.
+    Then, in pandas:
+    - city and state of each seller are added with pd.merge, from the
+      sellers table read from the database (a fourth table in the SQL
+      query would be too many);
+    - we keep only the sellers with at least min_orders orders and the
+      first top_n rows.
     """
     sql = """
         SELECT order_items.seller_id,
@@ -242,6 +245,14 @@ def top_sellers(connection, top_n=20, min_orders=10):
     params = [START_DATE, END_DATE]
     columns = ["seller_id", "tier", "revenue", "orders", "avg_review_score", "late_percent"]
     result = run_query(connection, sql, params, columns)
+
+    # City and state of the sellers, from the sellers table of the database
+    sellers_sql = "SELECT seller_id, seller_city, seller_state FROM sellers"
+    sellers = run_query(connection, sellers_sql, [], ["seller_id", "city", "state"])
+    result = pd.merge(result, sellers, on="seller_id", how="left")
+
+    # Order of the columns: seller, place, then the numbers
+    result = result[["seller_id", "city", "state", "tier", "revenue", "orders", "avg_review_score", "late_percent"]]
 
     # Filter on the number of orders in pandas, after the query
     result = result[result["orders"] >= min_orders]

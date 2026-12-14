@@ -29,18 +29,22 @@ DB_PATH = "data/olist.db"
 # SQLite has no date type: dates are stored as text in the format
 # "YYYY-MM-DD HH:MM:SS", which can be compared and sorted like dates.
 #
-# The tables are created in this order because a FOREIGN KEY can only point
-# to a table that already exists: first the "parent" tables (customers,
+# FOREIGN KEY ... REFERENCES ... declares the links between the tables
+# (for example every order belongs to a customer). The tables are created
+# in the order of these links: first the "parent" tables (customers,
 # sellers, products, geolocation), then the tables that refer to them.
+# The keys were already checked in pandas: sanity_checks() in
+# 01_cleaning.py verifies that every order_id, product_id and seller_id
+# of order_items exists in its main table.
 #
 # order_items, order_payments and order_reviews have no column that is
 # unique by itself (for example one order has many items), so they get an
-# extra column "id": INTEGER PRIMARY KEY AUTOINCREMENT means that SQLite
-# gives every new row the next number (1, 2, 3, ...).
+# extra column "id" as PRIMARY KEY. The numbers 1, 2, 3, ... are created
+# in pandas before the insert (see load_table).
 #
 # The zip code prefixes of customers and sellers are NOT foreign keys to
-# geolocation, because some zip code prefixes are missing in geolocation
-# and a foreign key would refuse those rows.
+# geolocation, because some zip code prefixes are missing in geolocation,
+# so the link would not hold for every row.
 
 CREATE_STATEMENTS = {
     "customers": """
@@ -98,7 +102,7 @@ CREATE_STATEMENTS = {
     """,
     "order_items": """
         CREATE TABLE order_items (
-            id                  INTEGER PRIMARY KEY AUTOINCREMENT,
+            id                  INTEGER PRIMARY KEY,
             order_id            TEXT,
             order_item_id       INTEGER,  -- position of the product in the order: 1, 2, 3...
             product_id          TEXT,
@@ -113,7 +117,7 @@ CREATE_STATEMENTS = {
     """,
     "order_payments": """
         CREATE TABLE order_payments (
-            id                   INTEGER PRIMARY KEY AUTOINCREMENT,
+            id                   INTEGER PRIMARY KEY,
             order_id             TEXT,
             payment_sequential   INTEGER,  -- 1, 2, 3... when an order is paid in more ways
             payment_type         TEXT,
@@ -124,7 +128,7 @@ CREATE_STATEMENTS = {
     """,
     "order_reviews": """
         CREATE TABLE order_reviews (
-            id                      INTEGER PRIMARY KEY AUTOINCREMENT,
+            id                      INTEGER PRIMARY KEY,
             review_id               TEXT,  -- not unique: one review can refer to more orders
             order_id                TEXT,
             review_score            INTEGER,
@@ -148,6 +152,9 @@ CREATE_STATEMENTS = {
     """,
 }
 
+# Tables with the extra "id" column (numbers created in load_table)
+TABLES_WITH_ID = ["order_items", "order_payments", "order_reviews"]
+
 # Which CSV file fills each table (same order as CREATE_STATEMENTS)
 CSV_FILES = {
     "customers": "customers.csv",
@@ -170,12 +177,17 @@ def load_table(cursor, table_name, csv_file):
     """Read one CSV file and insert all its rows into a table with executemany."""
     df = pd.read_csv(PROCESSED_DIR + csv_file)
 
+    # For the tables without a unique column, create the "id" column:
+    # the numbers from 1 to the number of rows (range stops before the end,
+    # so we write len(df) + 1)
+    if table_name in TABLES_WITH_ID:
+        df["id"] = range(1, len(df) + 1)
+
     # Build the INSERT statement from the column names of the CSV file,
     # with one ? for each column, for example:
     # INSERT INTO sellers (seller_id, seller_city) VALUES (?, ?)
     # Table and column names cannot be passed with ?, only values can;
     # here they come from our own files, not from the user.
-    # The "id" column is not in the CSV: SQLite fills it by itself.
     columns = list(df.columns)
     column_list = ", ".join(columns)
     placeholders = ", ".join(["?"] * len(columns))
@@ -197,10 +209,6 @@ def build_database(db_path=DB_PATH):
     """
     connection = sqlite3.connect(db_path)
     cursor = connection.cursor()
-
-    # In SQLite foreign keys are checked only if this option is ON
-    # (it must be set for every new connection)
-    cursor.execute("PRAGMA foreign_keys = ON")
 
     try:
         for table_name in CREATE_STATEMENTS:
