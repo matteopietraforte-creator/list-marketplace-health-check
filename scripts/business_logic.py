@@ -259,7 +259,7 @@ def load_sales_lines():
 
     orders["order_purchase_timestamp"] = pd.to_datetime(orders["order_purchase_timestamp"])
 
-    reviews_per_order = order_reviews.groupby("order_id", as_index=False)["review_score"].mean()
+    reviews_per_order = order_reviews.groupby("order_id")["review_score"].mean().reset_index()
 
     lines = order_items.merge(orders, on="order_id", how="left")
     lines = lines.merge(reviews_per_order, on="order_id", how="left")
@@ -350,7 +350,8 @@ if __name__ == "__main__":
     print()
     print("6. monthly_growth")
     print("-----------------")
-    lines["purchase_month"] = lines["order_purchase_timestamp"].dt.to_period("M")
+    # The first 7 characters of a date are the year and the month, for example "2017-11"
+    lines["purchase_month"] = lines["order_purchase_timestamp"].apply(lambda d: str(d)[:7])
     monthly_revenue = lines.groupby("purchase_month")["price"].sum()
     monthly_table = pd.DataFrame({"revenue": monthly_revenue})
     monthly_table["growth_percent"] = monthly_growth(monthly_revenue)

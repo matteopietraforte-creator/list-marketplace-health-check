@@ -113,11 +113,12 @@ def main():
     compare("a. sales_by_category", results["a. sales_by_category"], pandas_category, "category", ["revenue", "orders"])
 
     # c. Revenue and orders by month
-    lines["month"] = lines["order_purchase_timestamp"].dt.to_period("M").astype(str)
-    pandas_month = lines.groupby("month", as_index=False).agg(
+    lines["month"] = lines["order_purchase_timestamp"].apply(lambda d: str(d)[:7])
+    pandas_month = lines.groupby("month").agg(
         revenue=("price", "sum"),
         orders=("order_id", "nunique"),
     )
+    pandas_month = pandas_month.reset_index()
     compare("c. sales_by_month", results["c. sales_by_month"], pandas_month, "month", ["revenue", "orders"])
 
     # d. % of late orders (every order once) and mean review score (every
@@ -130,16 +131,18 @@ def main():
     orders_period = orders[in_period]
     orders_period = orders_period.merge(customers, on="customer_id", how="left")
 
-    pandas_late = orders_period.groupby("customer_state", as_index=False).agg(
+    pandas_late = orders_period.groupby("customer_state").agg(
         orders=("order_id", "count"),
         late_share=("is_late", "mean"),
     )
+    pandas_late = pandas_late.reset_index()
     pandas_late["late_percent"] = pandas_late["late_share"] * 100
 
     reviews_period = orders_period.merge(order_reviews, on="order_id", how="inner")
-    pandas_score = reviews_period.groupby("customer_state", as_index=False).agg(
+    pandas_score = reviews_period.groupby("customer_state").agg(
         avg_review_score=("review_score", "mean"),
     )
+    pandas_score = pandas_score.reset_index()
 
     pandas_satisfaction = pandas_late.merge(pandas_score, on="customer_state", how="left")
     pandas_satisfaction = pandas_satisfaction.rename(columns={"customer_state": "state"})

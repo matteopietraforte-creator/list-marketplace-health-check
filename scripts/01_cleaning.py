@@ -292,10 +292,11 @@ def clean_geolocation(geolocation):
     geolocation = geolocation[inside_brazil]
     print("geolocation: rows outside Brazil removed:", rows_before - len(geolocation))
 
-    geolocation = geolocation.groupby("geolocation_zip_code_prefix", as_index=False).agg(
+    geolocation = geolocation.groupby("geolocation_zip_code_prefix").agg(
         geolocation_lat=("geolocation_lat", "mean"),
         geolocation_lng=("geolocation_lng", "mean"),
     )
+    geolocation = geolocation.reset_index()
 
     return geolocation
 

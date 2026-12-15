@@ -124,8 +124,8 @@ def sales_by_month(connection, state=None):
     Tables: orders (date, period, status) + order_items (prices)
     + customers (state, for the optional filter).
     SQL returns one row per product sold with its purchase date; the rows
-    are then grouped by month in pandas (.dt.to_period("M") keeps year
-    and month of a date).
+    are then grouped by month in pandas (str(d)[:7] keeps the first 7
+    characters of a date: year and month, for example "2017-11").
     """
     sql = """
         SELECT orders.order_purchase_timestamp,
@@ -149,11 +149,12 @@ def sales_by_month(connection, state=None):
     lines = run_query(connection, sql, params, ["purchase_timestamp", "order_id", "price"])
 
     # Group by month in pandas
-    lines["month"] = pd.to_datetime(lines["purchase_timestamp"]).dt.to_period("M").astype(str)
-    result = lines.groupby("month", as_index=False).agg(
+    lines["month"] = lines["purchase_timestamp"].apply(lambda d: str(d)[:7])
+    result = lines.groupby("month").agg(
         revenue=("price", "sum"),
         orders=("order_id", "nunique"),
     )
+    result = result.reset_index()
     return result
 
 
