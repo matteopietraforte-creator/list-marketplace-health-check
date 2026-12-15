@@ -6,7 +6,10 @@ This script:
    exist yet;
 2. runs all the queries of sql_queries.py and prints their first rows;
 3. computes some of the same results with pandas and checks that SQL and
-   pandas give the same numbers ("OK") or not ("DIFFERENT").
+   pandas give the same numbers ("OK") or not ("DIFFERENT");
+4. checks the functions of the dashboard (app.py): without filters they
+   must give the same numbers as the queries a-e, the notebooks and the
+   seller scorecard.
 
 Run it from the project folder with:
     python scripts/04_sql_check.py
@@ -15,10 +18,12 @@ Run it from the project folder with:
 import numpy as np
 import pandas as pd
 
-from business_logic import load_sales_lines
+from business_logic import classify_delivery, load_sales_lines, seller_scorecard
 from sql_queries import (
     END_DATE,
     START_DATE,
+    load_selection,
+    load_sellers,
     open_connection,
     payment_share,
     sales_by_category,
@@ -60,6 +65,70 @@ def compare(name, sql_result, pandas_result, key_column, value_columns):
         print(name, "->", "OK")
     else:
         print(name, "->", "DIFFERENT")
+
+
+def check_number(name, value, expected):
+    """Compare one number of the app with the number shown in the notebooks."""
+    if value == expected:
+        print(name, "->", "OK", "(" + str(value) + ")")
+    else:
+        print(name, "->", "DIFFERENT", "(" + str(value) + ", expected " + str(expected) + ")")
+
+
+def check_dashboard(results):
+    """
+    Check the functions of the dashboard without filters.
+
+    results is the dictionary with the results of the queries a-f.
+    """
+    connection = open_connection(DB_PATH)
+    orders, sales = load_selection(connection, START_DATE, END_DATE, None, [])
+    app_sellers = load_sellers(connection)
+    connection.close()
+
+    # 1. Same results as the queries a-d
+    app_category = sales.groupby("category").agg(revenue=("price", "sum"), orders=("order_id", "nunique"))
+    app_category = app_category.sort_values("revenue", ascending=False).head(10).reset_index()
+    compare("sales by category", app_category, results["a. sales_by_category"], "category", ["revenue", "orders"])
+
+    app_state = sales.groupby("state").agg(revenue=("price", "sum"), orders=("order_id", "nunique"))
+    app_state = app_state.reset_index()
+    compare("sales by state", app_state, results["b. sales_by_state"], "state", ["revenue", "orders"])
+
+    app_month = sales.groupby("month").agg(revenue=("price", "sum"), orders=("order_id", "nunique"))
+    app_month = app_month.reset_index()
+    compare("sales by month", app_month, results["c. sales_by_month"], "month", ["revenue", "orders"])
+
+    app_late = orders.groupby("state").agg(orders=("order_id", "count"), late_share=("is_late", "mean"))
+    app_late["late_percent"] = app_late["late_share"] * 100
+    app_late = app_late.reset_index()
+    compare("late deliveries by state", app_late, results["d. satisfaction_by_state"], "state", ["orders", "late_percent"])
+
+    # 2. Same sellers as seller_scorecard.csv. Missing values (sellers without
+    #    reviews or deliveries) become -1 in both tables, so they can be compared
+    app_scorecard = seller_scorecard(sales).merge(app_sellers, on="seller_id", how="left").fillna(-1)
+    scorecard = pd.read_csv(PROCESSED_DIR + "seller_scorecard.csv").fillna(-1)
+    compare("seller scorecard", app_scorecard, scorecard, "seller_id", ["revenue", "orders", "avg_review_score", "late_percent"])
+
+    for tier in ["Gold", "Silver", "Bronze", "New"]:
+        app_count = len(app_scorecard[app_scorecard["tier"] == tier])
+        check_number("sellers in tier " + tier, app_count, len(scorecard[scorecard["tier"] == tier]))
+
+    # 3. Same numbers as the notebooks 02_eda.ipynb and 03_plots.ipynb
+    delivered = orders.dropna(subset=["is_late"])
+    check_number("sales value (BRL)", round(sales["price"].sum(), 2), 13449529.68)
+    check_number("order lines", len(sales), 111752)
+    check_number("orders", sales["order_id"].nunique(), 97905)
+    check_number("delivered orders", len(delivered), 96204)
+    check_number("late deliveries (%)", round(delivered["is_late"].mean() * 100, 1), 6.8)
+
+    reviewed = delivered.dropna(subset=["review_score"]).copy()
+    reviewed["delivery_class"] = reviewed["delay_days"].apply(classify_delivery)
+    notebook_scores = {"early": 4.31, "on time": 4.17, "late": 2.72, "very late": 1.70}
+    for delivery_class in notebook_scores:
+        class_orders = reviewed[reviewed["delivery_class"] == delivery_class]
+        class_score = round(class_orders["review_score"].mean(), 2)
+        check_number("mean score, " + delivery_class, class_score, notebook_scores[delivery_class])
 
 
 def main():
@@ -168,6 +237,12 @@ def main():
     else:
         print("b. sales_by_state (total revenue) -> DIFFERENT")
     print("   total revenue SQL:", round(sql_total, 2), "- pandas:", round(pandas_total, 2))
+
+    # 4. The functions of the dashboard, without filters
+    print()
+    print("Dashboard functions vs queries and notebooks")
+    print("--------------------------------------------")
+    check_dashboard(results)
 
 
 if __name__ == "__main__":

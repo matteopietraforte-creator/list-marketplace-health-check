@@ -4,9 +4,10 @@ Step 5 - SQLite database.
 This module builds the SQLite database data/olist.db from the cleaned CSV
 files in data/processed/. The main function is build_database(db_path).
 
-If the database already exists, the tables cannot be created again: the
-function says so and stops. To build the database again from the CSV
-files, delete the file data/olist.db and run this script.
+If the database already has data, the function says so and stops. If the
+tables are missing or empty, it creates and fills them. To build the
+database again from the CSV files, delete the file data/olist.db and run
+this script.
 
 Run it from the project folder with:
     python scripts/sql_setup.py
@@ -203,18 +204,28 @@ def build_database(db_path=DB_PATH):
     """
     Create the SQLite database from the cleaned CSV files.
 
-    sqlite3.connect creates the file if it does not exist. If the tables
-    already exist, CREATE TABLE fails: in that case the database is already
-    built, so the function prints a message and stops.
+    sqlite3.connect creates the file if it does not exist. If a table
+    already exists, CREATE TABLE fails and we keep the existing table.
+    Then we count the rows: if there are some, the database is already
+    built and the function stops; if there are none, the tables are filled.
+
+    All the rows are saved together by commit() at the end. If the program
+    is interrupted before, no row is saved: the tables stay empty and the
+    next run fills them. So one table is enough for the check.
     """
     connection = sqlite3.connect(db_path)
     cursor = connection.cursor()
 
-    try:
-        for table_name in CREATE_STATEMENTS:
+    for table_name in CREATE_STATEMENTS:
+        try:
             cursor.execute(CREATE_STATEMENTS[table_name])
-    except Exception:
-        print("The database", db_path, "already exists: nothing to do.")
+        except Exception:
+            pass  # the table already exists: keep it
+
+    cursor.execute("SELECT COUNT(*) FROM seller_scorecard")
+    rows = cursor.fetchall()  # a list with one row: [(count,)]
+    if rows[0][0] > 0:
+        print("The database", db_path, "already has data: nothing to do.")
         print("To build it again from the CSV files, delete the file and run this again.")
         connection.close()
         return

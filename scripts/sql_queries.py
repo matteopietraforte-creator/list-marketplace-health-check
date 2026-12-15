@@ -14,6 +14,11 @@ Common rules of the queries (the same as in the pandas analysis of Step 3):
 Optional filters (for example the state): the function starts from the
 base query and, only if a value is chosen, adds " AND ... = ?" to the SQL
 text and the value to the list of parameters.
+
+The file has two groups of functions:
+- queries a-f: totals for the whole analysis period;
+- functions of the dashboard (app.py): they read the rows that respect the
+  filters chosen by the user, and the app computes the totals in pandas.
 """
 
 import sqlite3
@@ -293,3 +298,156 @@ def payment_share(connection):
     result = run_query(connection, sql, params, ["payment_type", "orders", "amount_paid"])
     result["share_percent"] = result["amount_paid"] / result["amount_paid"].sum() * 100
     return result
+
+
+# ---------------------------------------------------------------------------
+# Functions of the dashboard (app.py)
+# ---------------------------------------------------------------------------
+# The filters on the period and on the category are in SQL, with ?.
+# The filter on the states is in pandas: sales by state AND category need
+# four tables (orders, order_items, products, customers), and we use at
+# most 3 tables in one query.
+
+def load_states(connection):
+    """List of the customer states, for the filter of the app."""
+    sql = """
+        SELECT customer_state
+        FROM customers
+        GROUP BY customer_state
+        ORDER BY customer_state
+    """
+    result = run_query(connection, sql, [], ["state"])
+    return list(result["state"])
+
+
+def load_categories(connection):
+    """List of the product categories, for the filter of the app."""
+    sql = """
+        SELECT product_category_name_english
+        FROM products
+        GROUP BY product_category_name_english
+        ORDER BY product_category_name_english
+    """
+    result = run_query(connection, sql, [], ["category"])
+    return list(result["category"])
+
+
+def load_orders(connection, start_date, end_date):
+    """
+    Orders purchased in a period (end_date is excluded), one row per order.
+
+    Tables: orders + customers (state of the customer).
+    """
+    sql = """
+        SELECT orders.order_id,
+               orders.order_status,
+               orders.order_purchase_timestamp,
+               orders.delay_days,
+               orders.is_late,
+               customers.customer_state
+        FROM orders
+        JOIN customers ON customers.customer_id = orders.customer_id
+        WHERE orders.order_purchase_timestamp >= ?
+          AND orders.order_purchase_timestamp < ?
+    """
+    params = [start_date, end_date]
+    columns = ["order_id", "order_status", "purchase_timestamp", "delay_days", "is_late", "state"]
+    return run_query(connection, sql, params, columns)
+
+
+def load_lines(connection, start_date, end_date, category=None):
+    """
+    Order lines of a period, one row per product sold.
+
+    Tables: order_items + orders (purchase date) + products (category).
+    The filter on the category is added only if a category is chosen.
+    """
+    sql = """
+        SELECT order_items.order_id,
+               order_items.seller_id,
+               order_items.price,
+               products.product_category_name_english
+        FROM order_items
+        JOIN orders   ON orders.order_id     = order_items.order_id
+        JOIN products ON products.product_id = order_items.product_id
+        WHERE orders.order_purchase_timestamp >= ?
+          AND orders.order_purchase_timestamp < ?
+    """
+    params = [start_date, end_date]
+
+    if category is not None:
+        sql = sql + " AND products.product_category_name_english = ?"
+        params.append(category)
+
+    return run_query(connection, sql, params, ["order_id", "seller_id", "price", "category"])
+
+
+def load_order_scores(connection, start_date, end_date):
+    """
+    Review score of each order of a period: the mean of its reviews.
+
+    Tables: order_reviews + orders (purchase date).
+    """
+    sql = """
+        SELECT order_reviews.order_id,
+               AVG(order_reviews.review_score)
+        FROM order_reviews
+        JOIN orders ON orders.order_id = order_reviews.order_id
+        WHERE orders.order_purchase_timestamp >= ?
+          AND orders.order_purchase_timestamp < ?
+        GROUP BY order_reviews.order_id
+    """
+    params = [start_date, end_date]
+    return run_query(connection, sql, params, ["order_id", "review_score"])
+
+
+def load_sellers(connection):
+    """
+    Tier, city and state of each seller.
+
+    Tables: seller_scorecard (tier, computed on the whole analysis period)
+    + sellers (city and state).
+    """
+    sql = """
+        SELECT seller_scorecard.seller_id,
+               seller_scorecard.tier,
+               sellers.seller_city,
+               sellers.seller_state
+        FROM seller_scorecard
+        JOIN sellers ON sellers.seller_id = seller_scorecard.seller_id
+    """
+    return run_query(connection, sql, [], ["seller_id", "tier", "city", "state"])
+
+
+def load_selection(connection, start_date, end_date, category, states):
+    """
+    Data that respect all the filters of the app. Returns two DataFrames:
+
+    - orders: one row per order, with its review score (all the statuses);
+    - sales: one row per product sold, with the data of its order, without
+      canceled and unavailable orders.
+
+    category is None for all the categories; states is a list, and an empty
+    list means all the states. If a category is chosen, orders has only the
+    orders with at least one product of that category.
+    """
+    orders = load_orders(connection, start_date, end_date)
+    scores = load_order_scores(connection, start_date, end_date)
+    lines = load_lines(connection, start_date, end_date, category)
+
+    orders = orders.merge(scores, on="order_id", how="left")
+
+    if len(states) > 0:
+        orders = orders[orders["state"].isin(states)]
+    if category is not None:
+        orders = orders[orders["order_id"].isin(lines["order_id"])]
+
+    # "inner" keeps only the lines of the orders that passed the filters
+    sales = lines.merge(orders, on="order_id", how="inner")
+    sold = (sales["order_status"] != "canceled") & (sales["order_status"] != "unavailable")
+    sales = sales[sold].copy()
+
+    # The first 7 characters of a date are the year and the month
+    sales["month"] = sales["purchase_timestamp"].apply(lambda d: str(d)[:7])
+
+    return orders, sales

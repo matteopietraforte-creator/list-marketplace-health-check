@@ -22,7 +22,9 @@ Notes collected during the project, to be used later in the README.
 3. `python scripts/business_logic.py` – seller scorecard and tiers → `seller_scorecard.csv`
 4. `scripts/03_plots.ipynb` – the 8 charts of the project (Run All). It reads only the CSV files, not the
    database, and needs `seller_scorecard.csv`, so it must be run after `business_logic.py`
-5. `python scripts/04_sql_check.py` – builds `data/olist.db` and checks SQL against pandas
+5. `python scripts/04_sql_check.py` – builds `data/olist.db` and checks SQL against pandas, and the
+   functions of the dashboard against the queries and the notebooks
+6. `streamlit run app.py` – the dashboard
 
 ## SQLite database (`scripts/sql_setup.py`, `scripts/sql_queries.py`)
 
@@ -32,8 +34,10 @@ Notes collected during the project, to be used later in the README.
 - `order_items`, `order_payments` and `order_reviews` have no column that is unique by itself, so they
   have an extra `id INTEGER PRIMARY KEY`, with the numbers 1 to n created in pandas before the insert.
 - The zip code prefixes are not foreign keys to `geolocation`, because some prefixes are missing there.
-- **Rebuilding the database:** `build_database` creates the tables only if they do not exist yet
-  (if `CREATE TABLE` fails, the database is already there and nothing is done). After changing the
+- **Rebuilding the database:** `build_database` creates the tables that do not exist yet, then counts
+  the rows: if there are some, nothing is done; if the tables are empty, it fills them. All the rows are
+  saved together at the end (`commit`), so an interrupted build leaves empty tables, never half-filled
+  ones, and the next run completes it. After changing the
   CSV files (for example after running `01_cleaning.py` or `business_logic.py` again), **delete
   `data/olist.db`** and run `04_sql_check.py` again; the SQL–pandas comparisons show "DIFFERENT" if
   the database is older than the CSV files.
@@ -44,6 +48,27 @@ Notes collected during the project, to be used later in the README.
   mean review score counts every review once (an order with two reviews counts twice). In the EDA
   notebook (Section 6, late vs on-time orders) the score of an order is the mean of its reviews
   instead, because there we compare orders.
+
+## Dashboard (`app.py`)
+
+- Run it from the project folder with `streamlit run app.py`. It needs only the CSV files of
+  `data/processed/`: if `data/olist.db` is missing or empty, the app builds it at the first start.
+- The data come from the database with `load_selection` (`scripts/sql_queries.py`). The filters on the
+  months and on the category are in SQL (`?`); the filter on the states is in pandas (`isin`), because
+  sales by state and category need 4 tables and we use at most 3 in one query.
+- The queries a–f have a fixed period, so the app does not use them: `04_sql_check.py` uses them to check
+  that the app gives the same numbers when there are no filters.
+- **What the numbers mean:**
+  - sales value and orders exclude canceled and unavailable orders, and the freight;
+  - late deliveries are a percentage of the delivered orders;
+  - the average review score in the tab Overview is the mean per order on **all the reviewed orders**,
+    also the ones not delivered. The tab Delivery & satisfaction uses only **delivered** orders, so its
+    score is different;
+  - if a category is chosen, deliveries and scores are about the orders with at least one product of
+    that category;
+  - the chart of the top categories does not follow the category filter (it would have only one bar);
+  - the tier of a seller is computed on the whole period and does not change with the filters: in a
+    single month almost every seller would have fewer than 10 orders and would be "New".
 
 ## Seller tiers (`scripts/business_logic.py`)
 
