@@ -33,7 +33,7 @@ DB_PATH = "data/olist.db"
 # FOREIGN KEY ... REFERENCES ... declares the links between the tables
 # (for example every order belongs to a customer). The tables are created
 # in the order of these links: first the "parent" tables (customers,
-# sellers, products, geolocation), then the tables that refer to them.
+# sellers, products), then the tables that refer to them.
 # The keys were already checked in pandas: sanity_checks() in
 # 01_cleaning.py verifies that every order_id, product_id and seller_id
 # of order_items exists in its main table.
@@ -42,10 +42,6 @@ DB_PATH = "data/olist.db"
 # unique by itself (for example one order has many items), so they get an
 # extra column "id" as PRIMARY KEY. The numbers 1, 2, 3, ... are created
 # in pandas before the insert (see load_table).
-#
-# The zip code prefixes of customers and sellers are NOT foreign keys to
-# geolocation, because some zip code prefixes are missing in geolocation,
-# so the link would not hold for every row.
 
 CREATE_STATEMENTS = {
     "customers": """
@@ -76,13 +72,6 @@ CREATE_STATEMENTS = {
             product_height_cm             REAL,
             product_width_cm              REAL,
             product_category_name_english TEXT
-        )
-    """,
-    "geolocation": """
-        CREATE TABLE geolocation (
-            geolocation_zip_code_prefix INTEGER PRIMARY KEY,
-            geolocation_lat             REAL,
-            geolocation_lng             REAL
         )
     """,
     "orders": """
@@ -161,7 +150,6 @@ CSV_FILES = {
     "customers": "customers.csv",
     "sellers": "sellers.csv",
     "products": "products.csv",
-    "geolocation": "geolocation.csv",
     "orders": "orders.csv",
     "order_items": "order_items.csv",
     "order_payments": "order_payments.csv",

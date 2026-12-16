@@ -28,12 +28,13 @@ Notes collected during the project, to be used later in the README.
 
 ## SQLite database (`scripts/sql_setup.py`, `scripts/sql_queries.py`)
 
-- 9 tables with `PRIMARY KEY` and `FOREIGN KEY`. The foreign keys declare the links between the
+- 8 tables with `PRIMARY KEY` and `FOREIGN KEY`. The foreign keys declare the links between the
   tables; the integrity of the keys is checked in pandas by `sanity_checks()` in `01_cleaning.py`
   (every `order_id`, `product_id` and `seller_id` of `order_items` exists in its main table).
 - `order_items`, `order_payments` and `order_reviews` have no column that is unique by itself, so they
   have an extra `id INTEGER PRIMARY KEY`, with the numbers 1 to n created in pandas before the insert.
-- The zip code prefixes are not foreign keys to `geolocation`, because some prefixes are missing there.
+- The `geolocation` file of the dataset is not used, because the analysis works by state (`customer_state`,
+  `seller_state`).
 - **Rebuilding the database:** `build_database` creates the tables that do not exist yet, then counts
   the rows: if there are some, nothing is done; if the tables are empty, it fills them. All the rows are
   saved together at the end (`commit`), so an interrupted build leaves empty tables, never half-filled

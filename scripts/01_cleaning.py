@@ -1,8 +1,10 @@
 """
 Step 2 - Data cleaning.
 
-This script reads the 9 raw Olist CSV files from data/raw/, cleans each
+This script reads the raw Olist CSV files from data/raw/, cleans each
 table and saves the cleaned tables as CSV files in data/processed/.
+The geolocation file of the dataset is not used, because the analysis
+works by state (customer_state, seller_state).
 At the end it prints a cleaning report with the number of rows and the
 number of missing values before and after cleaning, for every table.
 
@@ -17,13 +19,6 @@ import pandas as pd
 # Folders used by the script (the script is run from the project folder)
 RAW_DIR = "data/raw/"
 PROCESSED_DIR = "data/processed/"
-
-# Approximate limits of Brazil (northernmost, southernmost,
-# westernmost and easternmost points of the country)
-BRAZIL_LAT_MIN = -33.75
-BRAZIL_LAT_MAX = 5.27
-BRAZIL_LNG_MIN = -73.99
-BRAZIL_LNG_MAX = -34.79
 
 
 # ---------------------------------------------------------------------------
@@ -273,34 +268,6 @@ def clean_sellers(sellers):
     return sellers
 
 
-def clean_geolocation(geolocation):
-    """
-    Clean the geolocation table.
-
-    - Only the coordinates inside the limits of Brazil are kept.
-    - The table has many rows for the same zip code prefix, so the rows are
-      grouped by zip code prefix and we keep the mean latitude and longitude.
-      In this way there is one row for each zip code prefix.
-    """
-    inside_brazil = (
-        (geolocation["geolocation_lat"] >= BRAZIL_LAT_MIN)
-        & (geolocation["geolocation_lat"] <= BRAZIL_LAT_MAX)
-        & (geolocation["geolocation_lng"] >= BRAZIL_LNG_MIN)
-        & (geolocation["geolocation_lng"] <= BRAZIL_LNG_MAX)
-    )
-    rows_before = len(geolocation)
-    geolocation = geolocation[inside_brazil]
-    print("geolocation: rows outside Brazil removed:", rows_before - len(geolocation))
-
-    geolocation = geolocation.groupby("geolocation_zip_code_prefix").agg(
-        geolocation_lat=("geolocation_lat", "mean"),
-        geolocation_lng=("geolocation_lng", "mean"),
-    )
-    geolocation = geolocation.reset_index()
-
-    return geolocation
-
-
 # ---------------------------------------------------------------------------
 # Sanity checks on the cleaned tables
 # ---------------------------------------------------------------------------
@@ -370,7 +337,6 @@ def main():
     translation = load_csv("product_category_name_translation.csv")
     customers = load_csv("olist_customers_dataset.csv")
     sellers = load_csv("olist_sellers_dataset.csv")
-    geolocation = load_csv("olist_geolocation_dataset.csv")
 
     # Clean every table
     print("Cleaning details")
@@ -382,7 +348,6 @@ def main():
     products_clean = clean_products(products, translation)
     customers_clean = clean_customers(customers)
     sellers_clean = clean_sellers(sellers)
-    geolocation_clean = clean_geolocation(geolocation)
 
     # Check the cleaned tables (this can also fix some values in orders)
     orders_clean = sanity_checks(
@@ -401,7 +366,6 @@ def main():
     save_csv(products_clean, "products.csv")
     save_csv(customers_clean, "customers.csv")
     save_csv(sellers_clean, "sellers.csv")
-    save_csv(geolocation_clean, "geolocation.csv")
 
     # Build and print the cleaning report
     add_to_report(report, "orders", orders, orders_clean)
@@ -411,7 +375,6 @@ def main():
     add_to_report(report, "products", products, products_clean)
     add_to_report(report, "customers", customers, customers_clean)
     add_to_report(report, "sellers", sellers, sellers_clean)
-    add_to_report(report, "geolocation", geolocation, geolocation_clean)
 
     report = pd.DataFrame(report)
     print()

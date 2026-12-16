@@ -2,6 +2,8 @@
 
 Final project for the Python and SQL course.
 
+GitHub repository: https://github.com/matteopietraforte-creator/list-marketplace-health-check
+
 **Research question:** How healthy is the Olist marketplace in terms of sales, deliveries, customer satisfaction and sellers? In particular, is a late delivery related to a lower review score?
 
 **Main results** (orders from January 2017 to August 2018):
@@ -9,7 +11,7 @@ Final project for the Python and SQL course.
 - **Late deliveries go with low scores.** The mean review score is 4.31 for early orders, 2.72 for orders up to 7 days late and 1.70 for orders more than 7 days late. This is a relation, not a proof of cause.
 - **Delays depend on the state.** 6.8% of the delivered orders are late, but the percentage goes from 4.5% in São Paulo (SP) to 21.5% in Alagoas (AL).
 - **Sales grew in 2017 and then stayed stable.** The total sales value is 13.45 million BRL. Monthly sales went from 120 thousand BRL in January 2017 to 1.0 million in November 2017, and stayed between 838 and 994 thousand in 2018.
-- **Few big sellers have a very good service.** Only 43 of the 3,029 sellers are in the Gold tier and they make 3.1% of the sales, while Bronze sellers make 34.3%.
+- **Few sellers reach the Gold tier.** Only 43 of the 3,029 sellers are Gold and they make 3.1% of the sales, while Bronze sellers make 34.3%. To be Gold a seller needs three things together: a good review score (at least 4.5), few late orders (at most 5%) and sales above the median. Many sellers with high sales do not respect the limit on the score or the limit on the delays.
 
 Sales value (or revenue) means the sum of the item prices, without freight. It is the value sold by the sellers on the marketplace, not Olist's own revenue.
 
@@ -21,13 +23,24 @@ Sales value (or revenue) means the sum of the item prices, without freight. It i
 
 The dataset contains about 100,000 real orders made on the Olist marketplace in Brazil between September 2016 and October 2018. It has 9 CSV files: orders, order items, payments, reviews, products, customers, sellers, geolocation, and the translation of the category names into English.
 
-**Where to put the files:** download the dataset from Kaggle, unzip it and put the 9 original CSV files in the folder `data/raw/`, without changing their names. Create the folder if it does not exist: it is not in the repository because the files are large.
+The geolocation file is not used, because the analysis works by state (`customer_state`, `seller_state`).
 
-The cleaned files are already in `data/processed/`. To see only the app, you do not need the original files: do steps 1 and 8 below.
+**Where to put the original files:** download the dataset from Kaggle, unzip it and put the CSV files in the folder `data/raw/` of the project, without changing their names. Create this folder if it does not exist: the original files are not in the GitHub repository because they are large.
+
+**Cleaned files:** they are in the folder `data/processed/` of the GitHub repository. If you clone the repository, you can run the project without the original files and without doing the cleaning again (skip step 2 below).
 
 ## b) Execution order
 
-Run all the commands from the main folder of the project. The project was made with Python 3.12.
+The project was made with Python 3.12. Run all the commands from the main folder of the project.
+
+The easiest way is to clone the GitHub repository, which also contains the cleaned data:
+
+```
+git clone https://github.com/matteopietraforte-creator/list-marketplace-health-check.git
+cd list-marketplace-health-check
+```
+
+If you have only the code (README.md, requirements.txt, app.py and `scripts/`), the folder `data/` is missing: create the folders `data/raw/` and `data/processed/`, put the original files in `data/raw/` and do all the steps, including step 2.
 
 1. Create the environment and install the packages:
    ```
@@ -36,7 +49,7 @@ Run all the commands from the main folder of the project. The project was made w
    pip install -r requirements.txt
    ```
    On Windows, use `py -3.12 -m venv .venv` and `.venv\Scripts\activate` for the first two commands.
-2. Clean the original data (it needs the files in `data/raw/`):
+2. Clean the original data. It needs the original files in `data/raw/`; skip this step if you use the cleaned files of the GitHub repository:
    ```
    python scripts/01_cleaning.py
    ```
@@ -66,7 +79,7 @@ Files with a number are steps to run in order. The other files in `scripts/` con
 
 | File | Description |
 |---|---|
-| `scripts/01_cleaning.py` | Cleans the 9 original CSV files and saves the results in `data/processed/`. |
+| `scripts/01_cleaning.py` | Cleans the original CSV files and saves the results in `data/processed/`. |
 | `scripts/02_eda.ipynb` | Explores the data with pandas and does the matrix operations with NumPy. |
 | `scripts/03_plots.ipynb` | Shows the main results with 8 charts and a short comment for each one. |
 | `scripts/04_sql_check.py` | Runs the SQL queries and checks that SQL, pandas and the app give the same numbers. |
@@ -75,18 +88,18 @@ Files with a number are steps to run in order. The other files in `scripts/` con
 | `scripts/sql_queries.py` | Contains the SQL queries, including the ones with the filters of the app. |
 | `app.py` | Streamlit app with filters, metrics, charts and tables. |
 
-More details about the choices made in the project are in `docs/notes.md`.
+More details about the choices made in the project are in the file `docs/notes.md` of the GitHub repository.
 
 ## d) Streamlit app
 
 **Online version:** APP_LINK_HERE
 
-**On your computer:** after step 1 of the execution order, run this command from the main folder of the project:
+**On your computer:** clone the GitHub repository, do step 1 of the execution order and run this command from the main folder of the project:
 
 ```
 streamlit run app.py
 ```
 
-The app opens in the browser. At the first start it builds the database from the files in `data/processed/`, if it does not exist yet.
+The app opens in the browser. At the first start it builds the database from the cleaned files in `data/processed/`, if it does not exist yet. These files are in the GitHub repository; if you have only the code, do steps 2 and 4 first to create them.
 
 The filters in the sidebar are the months, the customer states and the product category. The app has four tabs: Overview, Sales, Delivery & satisfaction, and Sellers.
