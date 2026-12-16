@@ -2,7 +2,8 @@
 Step 7 - Streamlit dashboard.
 
 The app reads the data from the SQLite database (data/olist.db) and shows
-metrics, charts and tables that change with the filters of the sidebar.
+metrics, charts and a table that change with the filters of the sidebar.
+Every tab starts with a question, then its answer, then the charts.
 If the database does not exist yet, the app builds it from the CSV files.
 
 Run it from the project folder with:
@@ -10,10 +11,25 @@ Run it from the project folder with:
 """
 
 import matplotlib.pyplot as plt
-import seaborn as sns
 import streamlit as st
 
 from scripts.business_logic import classify_delivery, seller_scorecard
+from scripts.chart_style import (
+    BLUE,
+    DELIVERY_CLASSES,
+    DELIVERY_COLORS,
+    DELIVERY_LABELS,
+    GREY,
+    HALF,
+    RED,
+    WIDE,
+    add_values,
+    finish_chart,
+    horizontal_grid,
+    set_height,
+    set_style,
+    two_lines,
+)
 from scripts.sql_queries import (
     END_DATE,
     load_categories,
@@ -37,15 +53,14 @@ MONTHS = [
 # Logical order of the tiers, from the best to the sellers not rated yet
 TIERS = ["Gold", "Silver", "Bronze", "New"]
 
-# Colours of the charts: blue = main data or chosen category,
-# red = problem, grey = the other bars (comparison)
-BLUE = "steelblue"
-RED = "firebrick"
-GREY = "lightgray"
-
-# Minimum number of orders to write a number in the key findings
+# Minimum number of orders to show a number
 MIN_ORDERS = 100   # to compare states or categories
-MIN_REVIEWS = 30   # for each delivery class
+MIN_REVIEWS = 30   # for each delivery class, or for each month
+
+# Number of bars and rows
+TOP_CATEGORIES = 8
+TOP_STATES = 9
+TOP_SELLERS = 10
 
 NO_DATA = "No data for these filters."
 
@@ -78,78 +93,75 @@ def filter_states(df, states):
     return df[df["state"].isin(states)]
 
 
-def format_sales(value):
-    """Write a sales value in millions, thousands or BRL, for example "13.45 million BRL"."""
-    if value >= 1000000:
-        return f"{round(value / 1000000, 2)} million BRL"
-    elif value >= 1000:
-        return f"{round(value / 1000, 1)} thousand BRL"
-    else:
-        return f"{round(value, 2)} BRL"
+def get_delivered(orders):
+    """Delivered orders, with their delivery class and their month."""
+    delivered = orders.dropna(subset=["is_late"]).copy()
+    delivered["delivery_class"] = delivered["delay_days"].apply(classify_delivery)
+    delivered["month"] = delivered["purchase_timestamp"].apply(lambda d: str(d)[:7])
+    return delivered
+
+
+def late_by_state_table(delivered):
+    """% of late deliveries of the states with at least MIN_ORDERS deliveries."""
+    table = delivered.groupby("state").agg(
+        deliveries=("order_id", "count"),
+        late_share=("is_late", "mean"),
+    )
+    table["late_percent"] = table["late_share"] * 100
+    table = table[table["deliveries"] >= MIN_ORDERS]
+    return table.sort_values("late_percent", ascending=False)
+
+
+def late_by_month_table(delivered):
+    """
+    % of late deliveries by month.
+
+    The table is empty if there is only one month, or if a month has fewer
+    than MIN_REVIEWS deliveries: the line of the chart would not be reliable.
+    """
+    table = delivered.groupby("month").agg(
+        deliveries=("order_id", "count"),
+        late_share=("is_late", "mean"),
+    )
+    table["late_percent"] = table["late_share"] * 100
+    small_months = table[table["deliveries"] < MIN_REVIEWS]
+    if len(table) < 2 or len(small_months) > 0:
+        return table.head(0)
+    return table
 
 
 # ------------------------------------------------------------
-# Key findings: sentences that change with the filters
+# Answers: sentences that change with the filters
 # ------------------------------------------------------------
 
-def finding_score(orders):
+def answer_overview(delivered):
     """Compare the mean review score of early and very late orders."""
-    reviewed = orders.dropna(subset=["is_late", "review_score"]).copy()
-    reviewed["delivery_class"] = reviewed["delay_days"].apply(classify_delivery)
+    reviewed = delivered.dropna(subset=["review_score"])
     early = reviewed[reviewed["delivery_class"] == "early"]
     very_late = reviewed[reviewed["delivery_class"] == "very late"]
 
     if len(early) < MIN_REVIEWS or len(very_late) < MIN_REVIEWS:
         return (
-            "Not enough reviews to compare early and very late orders "
-            f"(at least {MIN_REVIEWS} for each class are needed)."
+            f"**Not enough data.** The answer needs at least {MIN_REVIEWS} reviewed orders that arrived "
+            f"early and {MIN_REVIEWS} that arrived more than 7 days late."
         )
 
     early_score = round(early["review_score"].mean(), 2)
     very_late_score = round(very_late["review_score"].mean(), 2)
     if very_late_score < early_score:
-        return (
-            "Very late orders have a lower review score than early orders: "
-            f"**{very_late_score}** vs **{early_score}**."
-        )
+        answer = "**Yes.**"
     else:
-        return (
-            "Very late orders do not have a lower review score than early orders: "
-            f"**{very_late_score}** vs **{early_score}**."
-        )
-
-
-def finding_late_state(orders, national_late):
-    """State with the most late deliveries, among the states with enough orders."""
-    delivered = orders.dropna(subset=["is_late"])
-    late_by_state = delivered.groupby("state").agg(
-        delivered_orders=("order_id", "count"),
-        late_share=("is_late", "mean"),
+        answer = "**Not in this selection.**"
+    return (
+        f"{answer} Orders more than 7 days late have an average review score of **{very_late_score}** "
+        f"out of 5, against **{early_score}** for early orders."
     )
-    late_by_state = late_by_state[late_by_state["delivered_orders"] >= MIN_ORDERS]
-
-    if len(late_by_state) == 0:
-        return f"No state has at least {MIN_ORDERS} delivered orders in this selection."
-
-    # The first row is the state with the highest share of late orders
-    late_by_state = late_by_state.sort_values("late_share", ascending=False).reset_index()
-    state = late_by_state["state"].values[0]
-    late_percent = round(late_by_state["late_share"].values[0] * 100, 1)
-    comparison = f"(national average: {round(national_late, 1)}%)"
-
-    if len(late_by_state) == 1:
-        return f"**{state}**: **{late_percent}%** of the deliveries are late {comparison}."
-    else:
-        return (
-            f"Among the states with at least {MIN_ORDERS} delivered orders, **{state}** has the most "
-            f"late deliveries: **{late_percent}%** {comparison}."
-        )
 
 
-def finding_category(sales_all_categories, category):
+def answer_categories(sales_all_categories, category):
     """Share of sales of the chosen category, or of the first one."""
     if sales_all_categories["order_id"].nunique() < MIN_ORDERS:
-        return f"Not enough orders to compare the categories (at least {MIN_ORDERS} are needed)."
+        return f"**Not enough data** to compare the categories (at least {MIN_ORDERS} orders are needed)."
 
     total = sales_all_categories["price"].sum()
 
@@ -161,50 +173,186 @@ def finding_category(sales_all_categories, category):
     category_sales = sales_all_categories.groupby("category")["price"].sum()
     category_sales = category_sales.sort_values(ascending=False)
     share = round(category_sales.values[0] / total * 100, 1)
-    return f"**{category_sales.index[0]}** is the category with the highest sales: **{share}%** of the total."
+    return f"**{category_sales.index[0]}** is the first category, with **{share}%** of the sales."
+
+
+def answer_states(sales, category):
+    """Share of sales of the first state (empty text if there is nothing to compare)."""
+    state_sales = sales.groupby("state")["price"].sum()
+    state_sales = state_sales.sort_values(ascending=False)
+    if len(state_sales) < 2 or sales["order_id"].nunique() < MIN_ORDERS:
+        return ""
+
+    share = round(state_sales.values[0] / state_sales.sum() * 100, 1)
+    if category is None:
+        return f"Customers in **{state_sales.index[0]}** make **{share}%** of the sales."
+    else:
+        return f"Customers in **{state_sales.index[0]}** make **{share}%** of the sales of this category."
+
+
+def answer_late_state(late_by_state, national_late):
+    """State with the most late deliveries."""
+    if len(late_by_state) == 0:
+        return f"**Not enough data:** no state has at least {MIN_ORDERS} deliveries in this selection."
+
+    state = late_by_state.index[0]
+    late_percent = round(late_by_state["late_percent"].values[0], 1)
+    average = round(national_late, 1)
+    if len(late_by_state) == 1:
+        return f"In **{state}**, **{late_percent}%** of the deliveries are late (national average {average}%)."
+    else:
+        return f"**{state}** has the most late deliveries (**{late_percent}%**, national average {average}%)."
+
+
+def answer_late_month(late_by_month):
+    """Month with the most late deliveries (empty text if there are too few data)."""
+    if len(late_by_month) == 0:
+        return ""
+    worst = late_by_month.sort_values("late_percent", ascending=False)
+    return f"The worst month is **{worst.index[0]}** (**{round(worst['late_percent'].values[0], 1)}%**)."
+
+
+def answer_sellers(scorecard):
+    """Tiers of the sellers with the highest sales."""
+    if len(scorecard) < TOP_SELLERS:
+        return f"**Not enough data:** fewer than {TOP_SELLERS} sellers have a sale in this selection."
+
+    top = scorecard.sort_values("revenue", ascending=False).head(TOP_SELLERS)
+    gold = len(top[top["tier"] == "Gold"])
+    bronze = len(top[top["tier"] == "Bronze"])
+
+    if gold < TOP_SELLERS / 2:
+        answer = "**Rarely.**"
+    else:
+        answer = "**Often.**"
+    return (
+        f"{answer} The {TOP_SELLERS} sellers with the highest sales include **{gold} Gold** "
+        f"and **{bronze} Bronze**."
+    )
 
 
 # ------------------------------------------------------------
 # Charts
 # ------------------------------------------------------------
 
-def show_bar_chart(names, values, colors, title, x_label, y_label, rotation=0):
-    """Draw a bar chart and show it in the app (colors: one colour, or a list with one for each bar)."""
-    fig, ax = plt.subplots(figsize=(8, 5))
-    ax.bar(names, values, color=colors)
-    ax.set_title(title)
-    ax.set_xlabel(x_label)
-    ax.set_ylabel(y_label)
-    ax.tick_params(axis="x", rotation=rotation)
-    fig.tight_layout()
+def show_bar_chart(names, values, colors, title, y_label, value_format, size=WIDE):
+    """Bar chart with the value above each bar."""
+    fig, ax = plt.subplots(figsize=size)
+    bars = ax.bar(names, values, color=colors)
+    add_values(ax, bars, value_format)
+    set_height(ax, values)
+    finish_chart(fig, ax, title, "", y_label)
     st.pyplot(fig)
     plt.close(fig)  # close the figure to free memory
 
 
-def show_monthly_sales(sales):
-    """Line chart of the sales value by month."""
-    month_sales = sales.groupby("month")["price"].sum()
+def show_month_chart(months, values, color, title, y_label):
+    """Line chart with one point for each month."""
+    fig, ax = plt.subplots(figsize=WIDE)
+    ax.plot(two_lines(months, "-"), values, color=color)
+    set_height(ax, values)
+    horizontal_grid(ax)
+    finish_chart(fig, ax, title, "", y_label)
+    st.pyplot(fig)
+    plt.close(fig)  # close the figure to free memory
 
-    # With only one month there is no line to draw
-    if len(month_sales) == 1:
-        st.write("Choose at least two months to see the monthly chart.")
+
+def show_score_chart(delivered):
+    """Main chart of the app: mean review score for each delivery class."""
+    reviewed = delivered.dropna(subset=["review_score"])
+
+    labels = []
+    scores = []
+    colors = []
+    for i in range(len(DELIVERY_CLASSES)):
+        class_orders = reviewed[reviewed["delivery_class"] == DELIVERY_CLASSES[i]]
+        if len(class_orders) >= MIN_REVIEWS:
+            labels.append(DELIVERY_LABELS[i])
+            scores.append(class_orders["review_score"].mean())
+            colors.append(DELIVERY_COLORS[i])
+
+    # One bar alone has nothing to be compared with
+    if len(scores) < 2:
+        st.write(f"The chart needs at least two groups with {MIN_REVIEWS} reviewed orders.")
         return
 
-    fig, ax = plt.subplots(figsize=(8, 5))
-    ax.plot(month_sales.index, month_sales.values / 1000, color=BLUE)
-    ax.set_title("Sales value by month")
-    ax.set_xlabel("Month of purchase")
-    ax.set_ylabel("Sales value (thousand BRL)")
-    ax.tick_params(axis="x", rotation=90)
-    fig.tight_layout()
+    fig, ax = plt.subplots(figsize=WIDE)
+    bars = ax.bar(labels, scores, color=colors)
+    ax.set_ylim(0, 5)
+    add_values(ax, bars, "%.2f")
+    finish_chart(fig, ax, "Average review score by delivery time", "", "Review score (1 to 5)")
     st.pyplot(fig)
     plt.close(fig)  # close the figure to free memory
 
+    if len(scores) < len(DELIVERY_CLASSES):
+        st.markdown(f"Groups with fewer than {MIN_REVIEWS} reviewed orders are not shown.")
 
-def show_top_categories(sales_all_categories, category, top_n):
-    """Bar chart of the top categories: the chosen one (or the first) is blue."""
+
+def show_sales_metric(value):
+    """Sales in millions, thousands or BRL: the unit is in the label."""
+    if value >= 1000000:
+        st.metric("Sales (million BRL)", round(value / 1000000, 2))
+    elif value >= 1000:
+        st.metric("Sales (thousand BRL)", round(value / 1000, 1))
+    else:
+        st.metric("Sales (BRL)", round(value, 2))
+
+
+# ------------------------------------------------------------
+# Tabs
+# ------------------------------------------------------------
+
+def panel_overview(delivered, sales):
+    """Tab: key result, main numbers and sales by month."""
+    st.subheader("Are late deliveries linked to unhappy customers?")
+    st.markdown(answer_overview(delivered))
+    show_score_chart(delivered)
+
+    reviewed = delivered.dropna(subset=["review_score"])
+
+    # A mean cannot be computed without orders
+    score_text = "n/a"
+    if len(reviewed) > 0:
+        score_text = round(reviewed["review_score"].mean(), 2)
+
+    late_text = "n/a"
+    if len(delivered) > 0:
+        late_text = f"{round(delivered['is_late'].mean() * 100, 1)}%"
+
+    col1, col2, col3, col4 = st.columns(4)
+    with col1:
+        show_sales_metric(sales["price"].sum())
+    with col2:
+        st.metric("Orders", sales["order_id"].nunique())
+    with col3:
+        st.metric("Review score (out of 5)", score_text)
+    with col4:
+        st.metric("Late deliveries", late_text)
+    st.markdown(
+        "Sales = item prices without freight and canceled orders: the value sold by the sellers, not "
+        "Olist's own revenue. Review score and late deliveries are about delivered orders."
+    )
+
+    month_sales = sales.groupby("month")["price"].sum()
+    if len(month_sales) < 2:
+        st.write("Choose at least two months with sales to see the sales by month.")
+        return
+    show_month_chart(month_sales.index, month_sales.values / 1000, BLUE, "Sales by month", "Sales (thousand BRL)")
+    if "2018-08" in list(month_sales.index):
+        st.markdown("The last days of August 2018 are only partly recorded in the data.")
+
+
+def panel_sales(sales, sales_all_categories, category):
+    """Tab: sales by category and by customer state."""
+    st.subheader("What sells the most, and where?")
+    if len(sales_all_categories) == 0:
+        st.write(NO_DATA)
+        return
+    st.markdown(answer_categories(sales_all_categories, category) + " " + answer_states(sales, category))
+
+    # Categories: the chosen one (or the first) is blue, the others are grey
     category_sales = sales_all_categories.groupby("category")["price"].sum()
-    category_sales = category_sales.sort_values(ascending=False).head(top_n)
+    category_sales = category_sales.sort_values(ascending=False).head(TOP_CATEGORIES)
 
     highlighted = category
     if category is None:
@@ -218,238 +366,141 @@ def show_top_categories(sales_all_categories, category, top_n):
             colors.append(GREY)
 
     show_bar_chart(
-        category_sales.index,
+        two_lines(category_sales.index, "_"),
         category_sales.values / 1000,
         colors,
-        "Top categories by sales value",
-        "Product category",
-        "Sales value (thousand BRL)",
-        rotation=90,
+        "Sales of the top categories",
+        "Sales (thousand BRL)",
+        "%.1f",
     )
-
-    if category is None:
-        st.markdown("Blue: the category with the highest sales.")
-    elif category in list(category_sales.index):
-        st.markdown("Blue: the chosen category. The other categories are shown for comparison.")
-    else:
-        st.markdown(f"**{category}** is not in the top {top_n}, so no bar is blue.")
-
-
-def show_late_by_state(delivered, national_late):
-    """Bar chart of the late deliveries: the states above the national average are red."""
-    # is_late is 1 or 0, so its mean is the share of late orders
-    late_by_state = delivered.groupby("state")["is_late"].mean() * 100
-    late_by_state = late_by_state.sort_values(ascending=False)
-
-    colors = []
-    for late_percent in late_by_state.values:
-        if late_percent > national_late:
-            colors.append(RED)
+    if category is not None:
+        if category in list(category_sales.index):
+            st.markdown("Blue: the chosen category. The other categories are shown for comparison.")
         else:
-            colors.append(GREY)
+            st.markdown(f"**{category}** is not in the top {TOP_CATEGORIES}, so no bar is blue.")
 
-    show_bar_chart(
-        late_by_state.index,
-        late_by_state.values,
-        colors,
-        f"Late deliveries by state (national average: {round(national_late, 1)}%)",
-        "Customer state",
-        "Late deliveries (% of delivered orders)",
-        rotation=90,
-    )
+    # States: the first ones, then the sum of all the others
+    state_sales = sales.groupby("state")["price"].sum()
+    state_sales = state_sales.sort_values(ascending=False)
+    if len(state_sales) < 2:
+        st.write("Choose at least two states with sales to compare them.")
+        return
 
+    names = list(state_sales.index[:TOP_STATES])
+    values = list(state_sales.values[:TOP_STATES] / 1000)
+    if len(state_sales) > TOP_STATES:
+        names.append("Others")
+        values.append(state_sales.values[TOP_STATES:].sum() / 1000)
 
-def show_score_by_delivery(reviewed):
-    """Boxplot of the review score for each delivery class."""
-    reviewed = reviewed.copy()
-    reviewed["delivery_class"] = reviewed["delay_days"].apply(classify_delivery)
+    colors = [BLUE]  # the first state is blue
+    for i in range(1, len(names)):
+        colors.append(GREY)
 
-    # Sorted by delay, so the boxes go from "early" to "very late"
-    reviewed = reviewed.sort_values("delay_days")
-
-    fig, ax = plt.subplots(figsize=(8, 5))
-    sns.boxplot(data=reviewed, x="delivery_class", y="review_score", color="skyblue", ax=ax)
-    ax.set_title("Review score by delivery class")
-    ax.set_xlabel("Delivery class")
-    ax.set_ylabel("Review score (1 to 5)")
-    fig.tight_layout()
-    st.pyplot(fig)
-    plt.close(fig)  # close the figure to free memory
+    show_bar_chart(names, values, colors, "Sales by customer state", "Sales (thousand BRL)", "%.1f")
 
 
-# ------------------------------------------------------------
-# Tabs
-# ------------------------------------------------------------
-
-def panel_overview(orders, sales, sales_all_categories, category, national_late):
-    """Tab: key findings, main numbers and monthly sales."""
-    st.subheader("Key findings")
-    st.markdown("- " + finding_score(orders))
-    st.markdown("- " + finding_late_state(orders, national_late))
-    st.markdown("- " + finding_category(sales_all_categories, category))
-
-    delivered = orders.dropna(subset=["is_late"])
-    reviewed = orders.dropna(subset=["review_score"])
-
-    # A mean cannot be computed without orders
-    score_text = "n/a"
-    if len(reviewed) > 0:
-        score_text = f"{round(reviewed['review_score'].mean(), 2)} / 5"
-
-    late_text = "n/a"
-    if len(delivered) > 0:
-        late_text = f"{round(delivered['is_late'].mean() * 100, 1)}%"
-
-    col1, col2 = st.columns(2)
-
-    with col1:
-        st.subheader("Main numbers")
-        st.metric("Sales value (BRL, freight excluded)", format_sales(sales["price"].sum()))
-        st.metric("Orders (canceled and unavailable excluded)", sales["order_id"].nunique())
-        st.metric("Average review score (reviewed orders)", score_text)
-        st.metric("Late deliveries (% of delivered orders)", late_text)
-
-    with col2:
-        st.subheader("Trend")
-        if len(sales) == 0:
-            st.write(NO_DATA)
-        else:
-            show_monthly_sales(sales)
-            if "2018-08" in list(sales["month"]):
-                st.markdown("The last days of August 2018 are only partly recorded in the data.")
-
-    st.markdown(
-        "The review score includes also the orders that were not delivered, so it differs from the tab "
-        "*Delivery & satisfaction*. The sales value is the value sold by the sellers, not Olist's own revenue."
-    )
-
-
-def panel_sales(sales, sales_all_categories, category):
-    """Tab: sales by category and by state."""
-    st.subheader("Sales")
-    st.markdown("Sum of the product prices, without freight and without canceled and unavailable orders.")
-
-    col1, col2 = st.columns(2)
-
-    with col1:
-        top_n = st.slider("Number of categories", min_value=3, max_value=20, value=10)
-        if len(sales_all_categories) == 0:
-            st.write(NO_DATA)
-        else:
-            show_top_categories(sales_all_categories, category, top_n)
-
-    with col2:
-        if len(sales) == 0:
-            st.write(NO_DATA)
-        else:
-            state_sales = sales.groupby("state")["price"].sum()
-            state_sales = state_sales.sort_values(ascending=False)
-            show_bar_chart(
-                state_sales.index,
-                state_sales.values / 1000,
-                BLUE,
-                "Sales value by customer state",
-                "Customer state",
-                "Sales value (thousand BRL)",
-                rotation=90,
-            )
-
-
-def panel_delivery(orders, national_late):
-    """Tab: late deliveries and review score, on delivered orders."""
-    st.subheader("Delivery & satisfaction")
-    st.markdown("Only **delivered orders**. With a category: orders with at least one product of that category.")
-
-    delivered = orders.dropna(subset=["is_late"])
+def panel_delivery(delivered, national_late, category):
+    """Tab: late deliveries by state and by month."""
+    st.subheader("Where and when are deliveries late?")
     if len(delivered) == 0:
         st.write(NO_DATA)
         return
 
-    col1, col2 = st.columns(2)
+    late_by_state = late_by_state_table(delivered)
+    late_by_month = late_by_month_table(delivered)
+    st.markdown(answer_late_state(late_by_state, national_late) + " " + answer_late_month(late_by_month))
+    if category is not None:
+        st.markdown("Only the orders with at least one product of the chosen category.")
 
-    with col1:
-        show_late_by_state(delivered, national_late)
-        late_percent = round(delivered["is_late"].mean() * 100, 1)
-        st.markdown(
-            f"Red: above the national average. In this selection **{late_percent}%** of "
-            f"**{len(delivered)}** deliveries are late; states with few orders are less reliable."
+    # States above the national average are red, the others are grey
+    if len(late_by_state) >= 2:
+        colors = []
+        for late_percent in late_by_state["late_percent"].values:
+            if late_percent > national_late:
+                colors.append(RED)
+            else:
+                colors.append(GREY)
+        show_bar_chart(
+            late_by_state.index,
+            late_by_state["late_percent"].values,
+            colors,
+            f"Late deliveries by customer state (national average: {round(national_late, 1)}%)",
+            "Late deliveries (%)",
+            "%.1f",
         )
+        st.markdown(
+            f"Red: above the national average. States with fewer than {MIN_ORDERS} deliveries are not shown."
+        )
+    else:
+        st.write(f"The chart by state needs at least two states with {MIN_ORDERS} deliveries.")
 
-    with col2:
-        reviewed = delivered.dropna(subset=["review_score"])
-        if len(reviewed) == 0:
-            st.write(NO_DATA)
-        else:
-            show_score_by_delivery(reviewed)
-            score = round(reviewed["review_score"].mean(), 2)
-            st.markdown(
-                f"Average score of the delivered orders: **{score}**. Early = at least 7 days before the "
-                "estimated date, late = 1 to 7 days after it, very late = more than 7 days after it."
-            )
+    if len(late_by_month) > 0:
+        show_month_chart(
+            late_by_month.index,
+            late_by_month["late_percent"].values,
+            RED,
+            "Late deliveries by month",
+            "Late deliveries (%)",
+        )
+    else:
+        st.write(f"The chart by month needs at least two months, with {MIN_REVIEWS} deliveries in each one.")
 
 
 def panel_sellers(sales, sellers):
-    """Tab: sellers by tier and table of the best sellers."""
-    st.subheader("Sellers")
-    st.markdown(
-        "The **tier** is computed on the whole period and does not change with the filters. In the table, "
-        "the score is the mean of the reviewed orders and late is the % of the delivered orders."
-    )
-
+    """Tab: sellers by tier and table of the sellers with the highest sales."""
+    st.subheader("Are the big sellers also the good ones?")
     if len(sales) == 0:
         st.write(NO_DATA)
         return
 
-    # Numbers of each seller in the selection, plus tier, city and state
+    # Numbers of each seller in the selection, plus its tier
     scorecard = seller_scorecard(sales)
     scorecard = scorecard.merge(sellers, on="seller_id", how="left")
+    st.markdown(answer_sellers(scorecard))
+
+    # Share of the sellers and share of the sales of each tier
+    seller_shares = []
+    sales_shares = []
+    for tier in TIERS:
+        tier_sellers = scorecard[scorecard["tier"] == tier]
+        seller_shares.append(len(tier_sellers) / len(scorecard) * 100)
+        sales_shares.append(tier_sellers["revenue"].sum() / scorecard["revenue"].sum() * 100)
 
     col1, col2 = st.columns(2)
-
     with col1:
-        seller_counts = []
-        for tier in TIERS:
-            seller_counts.append(len(scorecard[scorecard["tier"] == tier]))
-        show_bar_chart(
-            TIERS,
-            seller_counts,
-            BLUE,
-            "Sellers with at least one sale, by tier",
-            "Seller tier",
-            "Number of sellers",
-        )
-
+        show_bar_chart(TIERS, seller_shares, BLUE, "Share of the sellers by tier", "Sellers (%)", "%.1f", HALF)
     with col2:
-        tier_choice = st.selectbox("Tier", ["All"] + TIERS)
-        n_sellers = st.slider("Number of sellers in the table", min_value=5, max_value=50, value=20)
+        show_bar_chart(TIERS, sales_shares, BLUE, "Share of the sales by tier", "Sales (%)", "%.1f", HALF)
+    st.markdown(
+        "Gold = high review score, few late orders and sales above the median; New = fewer than 10 orders. "
+        "The tier is computed on the whole period and does not change with the filters."
+    )
 
-    # Table under the two columns, so that it uses the full width
+    tier_choice = st.selectbox(f"Top {TOP_SELLERS} sellers by sales: choose a tier", ["All"] + TIERS)
     table = scorecard
     if tier_choice != "All":
         table = table[table["tier"] == tier_choice]
-
     if len(table) == 0:
         st.write(NO_DATA)
-    else:
-        table = table.sort_values("revenue", ascending=False).head(n_sellers)
-        table = table[["seller_id", "tier", "revenue", "orders", "avg_review_score", "late_percent", "city", "state"]]
-        # The first 8 characters are enough: they are different for every seller
-        table["seller_id"] = table["seller_id"].apply(lambda s: s[:8])
-        table["revenue"] = round(table["revenue"], 2)
-        table["avg_review_score"] = round(table["avg_review_score"], 2)
-        table["late_percent"] = round(table["late_percent"], 1)
-        table = table.rename(columns={
-            "seller_id": "Seller",
-            "tier": "Tier",
-            "revenue": "Sales value (BRL)",
-            "orders": "Orders",
-            "avg_review_score": "Review score",
-            "late_percent": "Late (%)",
-            "city": "City",
-            "state": "State",
-        })
-        table = table.reset_index(drop=True)
-        st.dataframe(table)
+        return
+
+    table = table.sort_values("revenue", ascending=False).head(TOP_SELLERS)
+    table = table[["seller_id", "tier", "revenue", "orders", "avg_review_score", "late_percent"]]
+    # The first 8 characters are enough: they are different for every seller
+    table["seller_id"] = table["seller_id"].apply(lambda s: s[:8])
+    table["revenue"] = round(table["revenue"], 2)
+    table["avg_review_score"] = round(table["avg_review_score"], 2)
+    table["late_percent"] = round(table["late_percent"], 1)
+    table = table.rename(columns={
+        "seller_id": "Seller",
+        "tier": "Tier",
+        "revenue": "Sales (BRL)",
+        "orders": "Orders",
+        "avg_review_score": "Review score",
+        "late_percent": "Late (%)",
+    })
+    table = table.reset_index(drop=True)
+    st.dataframe(table)
 
 
 # ------------------------------------------------------------
@@ -506,18 +557,18 @@ def main():
     sellers = load_sellers(connection)
     connection.close()
 
-    tab_overview, tab_sales, tab_delivery, tab_sellers = st.tabs(
-        ["Overview", "Sales", "Delivery & satisfaction", "Sellers"]
-    )
+    delivered = get_delivered(orders)
+
+    tab_overview, tab_sales, tab_delivery, tab_sellers = st.tabs(["Overview", "Sales", "Delivery", "Sellers"])
 
     with tab_overview:
-        panel_overview(orders, sales, sales_all_categories, category, national_late)
+        panel_overview(delivered, sales)
 
     with tab_sales:
         panel_sales(sales, sales_all_categories, category)
 
     with tab_delivery:
-        panel_delivery(orders, national_late)
+        panel_delivery(delivered, national_late, category)
 
     with tab_sellers:
         panel_sellers(sales, sellers)
@@ -525,8 +576,10 @@ def main():
 
 st.set_page_config(page_title="Marketplace Health Check", layout="wide")
 
+set_style()
+
 st.title("Marketplace Health Check")
-st.markdown("Sales, deliveries, customer satisfaction and sellers of the Olist marketplace (Brazil).")
+st.markdown("Orders of the Olist marketplace in Brazil, January 2017 - August 2018.")
 
 # First start (for example on the cloud): build the database from the CSV files
 if not database_is_ready():

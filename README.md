@@ -84,9 +84,10 @@ Files with a number are steps to run in order. The other files in `scripts/` con
 | `scripts/03_plots.ipynb` | Shows the main results with 8 charts and a short comment for each one. |
 | `scripts/04_sql_check.py` | Runs the SQL queries and checks that SQL, pandas and the app give the same numbers. |
 | `scripts/business_logic.py` | Contains the rules of the project (delivery classes, seller tiers) and creates `seller_scorecard.csv`. |
+| `scripts/chart_style.py` | Contains the style of the charts (theme, colours, sizes, titles), used by the app and by `03_plots.ipynb`. |
 | `scripts/sql_setup.py` | Creates the tables of the SQLite database and fills them with the cleaned CSV files. |
 | `scripts/sql_queries.py` | Contains the SQL queries, including the ones with the filters of the app. |
-| `app.py` | Streamlit app with filters, metrics, charts and tables. |
+| `app.py` | Streamlit app with filters, metrics, charts and a table. |
 
 More details about the choices made in the project are in the file `docs/notes.md` of the GitHub repository.
 
@@ -102,4 +103,4 @@ streamlit run app.py
 
 The app opens in the browser. At the first start it builds the database from the cleaned files in `data/processed/`, if it does not exist yet. These files are in the GitHub repository; if you have only the code, do steps 2 and 4 first to create them.
 
-The filters in the sidebar are the months, the customer states and the product category. The app has four tabs: Overview, Sales, Delivery & satisfaction, and Sellers.
+The filters in the sidebar are the months, the customer states and the product category. The app has four tabs: Overview, Sales, Delivery and Sellers. Each tab starts with a question and its answer, which changes with the filters.

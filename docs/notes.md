@@ -6,7 +6,7 @@ Notes collected during the project, to be used later in the README.
 
 - **Numbered files** (`01_cleaning.py`, `02_eda.ipynb`, ...) are steps to be **run in order**:
   each one uses the output of the previous ones.
-- **Files without a number** (`business_logic.py`, `sql_setup.py`, `sql_queries.py`) are **modules**:
+- **Files without a number** (`business_logic.py`, `chart_style.py`, `sql_setup.py`, `sql_queries.py`) are **modules**:
   they contain functions that other files import (for example `from business_logic import seller_tier`).
   A Python file whose name starts with a digit cannot be imported with a normal `import`, so modules
   never have a number. `business_logic.py` can also be run directly: its examples regenerate
@@ -70,17 +70,38 @@ Notes collected during the project, to be used later in the README.
   of the median is visible.
 - The queries a–f have a fixed period, so the app does not use them: `04_sql_check.py` uses them to check
   that the app gives the same numbers when there are no filters.
+- **Path of the user:** every tab starts with a question, then its answer (a sentence that changes with the
+  filters), then the charts. The tab Overview starts with the key result of the project: the mean review
+  score by delivery time.
 - **What the numbers mean:**
-  - sales value and orders exclude canceled and unavailable orders, and the freight;
-  - late deliveries are a percentage of the delivered orders;
-  - the average review score in the tab Overview is the mean per order on **all the reviewed orders**,
-    also the ones not delivered. The tab Delivery & satisfaction uses only **delivered** orders, so its
-    score is different;
+  - sales and orders exclude canceled and unavailable orders, and the freight;
+  - the review score and the late deliveries are about the **delivered** orders, in the numbers of the tab
+    Overview too, so they can be compared with the main chart (mean score 4.16 without filters). In the
+    table of the sellers, the score is the mean of all the reviewed orders of the seller;
   - if a category is chosen, deliveries and scores are about the orders with at least one product of
     that category;
   - the chart of the top categories does not follow the category filter (it would have only one bar);
   - the tier of a seller is computed on the whole period and does not change with the filters: in a
     single month almost every seller would have fewer than 10 orders and would be "New".
+- **National average of late deliveries:** it uses all the states, for the same months and category. It is
+  only a comparison, in the tab Delivery: all the other numbers follow the chosen states.
+- **Minimum number of orders:** states and categories are compared only with at least 100 orders (one order
+  changes a percentage by at most 1 point), so the states with fewer than 100 deliveries are not in the
+  chart of the late deliveries. Delivery classes and months need at least 30 orders. The limit for the
+  classes is lower because very late orders are few: in 13 of the 20 months they are fewer than 100. With
+  fewer data the app says so, instead of showing a number that is not reliable.
+
+## Style of the charts (`scripts/chart_style.py`)
+
+- The app and `03_plots.ipynb` use the same module, so the theme, the colours, the sizes and the titles are
+  written only once.
+- **Colours:** blue = main data or chosen category, red = problem (states above the national average of
+  late deliveries), grey = the other bars, for comparison. The four delivery classes go from blue (early)
+  to red (very late).
+- **Sizes:** (12, 4) for a chart on the full width and (6, 4) for a chart on half of it, so the text has the
+  same size in both. The two heatmaps of the notebook are bigger because they have many cells.
+- `.streamlit/config.toml` sets the blue as main colour of the app. Streamlit uses red, which in our charts
+  means "problem".
 
 ## Seller tiers (`scripts/business_logic.py`)
 
