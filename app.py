@@ -65,12 +65,13 @@ def show_bar_chart(names, values, title, x_label, y_label, rotation=0):
     """Draw a bar chart and show it in the app."""
     fig, ax = plt.subplots(figsize=(8, 5))
     ax.bar(names, values, color="skyblue", edgecolor="black")
-    plt.title(title)
-    plt.xlabel(x_label)
-    plt.ylabel(y_label)
+    ax.set_title(title)
+    ax.set_xlabel(x_label)
+    ax.set_ylabel(y_label)
     ax.tick_params(axis="x", rotation=rotation)
-    plt.tight_layout()
+    fig.tight_layout()
     st.pyplot(fig)
+    plt.close(fig)  # close the figure to free memory
 
 
 def show_monthly_sales(sales):
@@ -83,13 +84,14 @@ def show_monthly_sales(sales):
         return
 
     fig, ax = plt.subplots(figsize=(12, 4))
-    plt.plot(month_sales.index, month_sales.values / 1000)
-    plt.title("Sales value by month")
-    plt.xlabel("Month of purchase")
-    plt.ylabel("Sales value (thousand BRL)")
+    ax.plot(month_sales.index, month_sales.values / 1000)
+    ax.set_title("Sales value by month")
+    ax.set_xlabel("Month of purchase")
+    ax.set_ylabel("Sales value (thousand BRL)")
     ax.tick_params(axis="x", rotation=90)
-    plt.tight_layout()
+    fig.tight_layout()
     st.pyplot(fig)
+    plt.close(fig)  # close the figure to free memory
 
 
 def show_score_by_delivery(reviewed):
@@ -102,11 +104,12 @@ def show_score_by_delivery(reviewed):
 
     fig, ax = plt.subplots(figsize=(8, 5))
     sns.boxplot(data=reviewed, x="delivery_class", y="review_score", ax=ax)
-    plt.title("Review score by delivery class")
-    plt.xlabel("Delivery class")
-    plt.ylabel("Review score (1 to 5)")
-    plt.tight_layout()
+    ax.set_title("Review score by delivery class")
+    ax.set_xlabel("Delivery class")
+    ax.set_ylabel("Review score (1 to 5)")
+    fig.tight_layout()
     st.pyplot(fig)
+    plt.close(fig)  # close the figure to free memory
 
 
 # ------------------------------------------------------------
