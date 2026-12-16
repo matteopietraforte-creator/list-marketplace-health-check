@@ -82,7 +82,7 @@ def check_dashboard(results):
     results is the dictionary with the results of the queries a-f.
     """
     connection = open_connection(DB_PATH)
-    orders, sales = load_selection(connection, START_DATE, END_DATE, None, [])
+    orders, sales = load_selection(connection, START_DATE, END_DATE, None)
     app_sellers = load_sellers(connection)
     connection.close()
 

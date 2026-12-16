@@ -55,8 +55,19 @@ Notes collected during the project, to be used later in the README.
 - Run it from the project folder with `streamlit run app.py`. It needs only the CSV files of
   `data/processed/`: if `data/olist.db` is missing or empty, the app builds it at the first start.
 - The data come from the database with `load_selection` (`scripts/sql_queries.py`). The filters on the
-  months and on the category are in SQL (`?`); the filter on the states is in pandas (`isin`), because
-  sales by state and category need 4 tables and we use at most 3 in one query.
+  months and on the category are in SQL (`?`); the filter on the states is in pandas (`filter_states` in
+  `app.py`, with `isin`), because sales by state and category need 4 tables and we use at most 3 in one
+  query.
+- **National average of late deliveries:** it uses all the states, for the same months and category. It is
+  only a comparison, in the chart of the late deliveries and in the key findings: all the other numbers
+  follow the chosen states.
+- **Key findings:** the sentences change with the filters. They need at least 100 orders to compare states
+  and categories (one order changes a percentage by at most 1 point) and at least 30 reviewed orders in
+  each delivery class; with fewer data the sentence says so. The limit for the classes is lower because
+  very late orders are few: in 13 of the 20 months they are fewer than 100.
+- **Colours:** blue = main data or chosen category, red = problem (states above the national average of
+  late deliveries), grey = the other bars, for comparison. The boxplot uses a light blue, so that the line
+  of the median is visible.
 - The queries a–f have a fixed period, so the app does not use them: `04_sql_check.py` uses them to check
   that the app gives the same numbers when there are no filters.
 - **What the numbers mean:**

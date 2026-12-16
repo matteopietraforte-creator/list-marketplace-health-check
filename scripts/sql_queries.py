@@ -304,9 +304,10 @@ def payment_share(connection):
 # Functions of the dashboard (app.py)
 # ---------------------------------------------------------------------------
 # The filters on the period and on the category are in SQL, with ?.
-# The filter on the states is in pandas: sales by state AND category need
-# four tables (orders, order_items, products, customers), and we use at
-# most 3 tables in one query.
+# The filter on the states is in pandas (filter_states in app.py): sales by
+# state AND category need four tables (orders, order_items, products,
+# customers), and we use at most 3 tables in one query. Reading all the
+# states also gives the national average, used as a comparison in the app.
 
 def load_states(connection):
     """List of the customer states, for the filter of the app."""
@@ -419,17 +420,16 @@ def load_sellers(connection):
     return run_query(connection, sql, [], ["seller_id", "tier", "city", "state"])
 
 
-def load_selection(connection, start_date, end_date, category, states):
+def load_selection(connection, start_date, end_date, category):
     """
-    Data that respect all the filters of the app. Returns two DataFrames:
+    Data of a period and a category, for all the states. Returns two DataFrames:
 
     - orders: one row per order, with its review score (all the statuses);
     - sales: one row per product sold, with the data of its order, without
       canceled and unavailable orders.
 
-    category is None for all the categories; states is a list, and an empty
-    list means all the states. If a category is chosen, orders has only the
-    orders with at least one product of that category.
+    category is None for all the categories. If a category is chosen, orders
+    has only the orders with at least one product of that category.
     """
     orders = load_orders(connection, start_date, end_date)
     scores = load_order_scores(connection, start_date, end_date)
@@ -437,12 +437,10 @@ def load_selection(connection, start_date, end_date, category, states):
 
     orders = orders.merge(scores, on="order_id", how="left")
 
-    if len(states) > 0:
-        orders = orders[orders["state"].isin(states)]
     if category is not None:
         orders = orders[orders["order_id"].isin(lines["order_id"])]
 
-    # "inner" keeps only the lines of the orders that passed the filters
+    # "inner" keeps only the lines of the orders of the period
     sales = lines.merge(orders, on="order_id", how="inner")
     sold = (sales["order_status"] != "canceled") & (sales["order_status"] != "unavailable")
     sales = sales[sold].copy()
