@@ -93,7 +93,9 @@ More details about the choices made in the project are in the file `docs/notes.m
 
 ## d) Streamlit app
 
-**Online version:** APP_LINK_HERE
+**Online version:** https://olist-marketplace-health-check.streamlit.app
+
+The first load can take up to a minute, because the app builds the database; if the app is sleeping, click the button to wake it up.
 
 **On your computer:** clone the GitHub repository, do step 1 of the execution order and run this command from the main folder of the project:
 

@@ -146,15 +146,15 @@ def answer_overview(delivered):
             f"early and {MIN_REVIEWS} that arrived more than 7 days late."
         )
 
-    early_score = round(early["review_score"].mean(), 2)
-    very_late_score = round(very_late["review_score"].mean(), 2)
+    early_score = early["review_score"].mean()
+    very_late_score = very_late["review_score"].mean()
     if very_late_score < early_score:
         answer = "**Yes.**"
     else:
         answer = "**Not in this selection.**"
     return (
-        f"{answer} Orders more than 7 days late have an average review score of **{very_late_score}** "
-        f"out of 5, against **{early_score}** for early orders."
+        f"{answer} Orders more than 7 days late have an average review score of **{very_late_score:.2f}** "
+        f"out of 5, against **{early_score:.2f}** for early orders."
     )
 
 
@@ -167,13 +167,13 @@ def answer_categories(sales_all_categories, category):
 
     if category is not None:
         category_lines = sales_all_categories[sales_all_categories["category"] == category]
-        share = round(category_lines["price"].sum() / total * 100, 1)
-        return f"**{category}** makes **{share}%** of the sales of all the categories."
+        share = category_lines["price"].sum() / total * 100
+        return f"**{category}** makes **{share:.1f}%** of the sales of all the categories."
 
     category_sales = sales_all_categories.groupby("category")["price"].sum()
     category_sales = category_sales.sort_values(ascending=False)
-    share = round(category_sales.values[0] / total * 100, 1)
-    return f"**{category_sales.index[0]}** is the first category, with **{share}%** of the sales."
+    share = category_sales.values[0] / total * 100
+    return f"**{category_sales.index[0]}** is the first category, with **{share:.1f}%** of the sales."
 
 
 def answer_states(sales, category):
@@ -183,11 +183,11 @@ def answer_states(sales, category):
     if len(state_sales) < 2 or sales["order_id"].nunique() < MIN_ORDERS:
         return ""
 
-    share = round(state_sales.values[0] / state_sales.sum() * 100, 1)
+    share = state_sales.values[0] / state_sales.sum() * 100
     if category is None:
-        return f"Customers in **{state_sales.index[0]}** make **{share}%** of the sales."
+        return f"Customers in **{state_sales.index[0]}** make **{share:.1f}%** of the sales."
     else:
-        return f"Customers in **{state_sales.index[0]}** make **{share}%** of the sales of this category."
+        return f"Customers in **{state_sales.index[0]}** make **{share:.1f}%** of the sales of this category."
 
 
 def answer_late_state(late_by_state, national_late):
@@ -196,12 +196,11 @@ def answer_late_state(late_by_state, national_late):
         return f"**Not enough data:** no state has at least {MIN_ORDERS} deliveries in this selection."
 
     state = late_by_state.index[0]
-    late_percent = round(late_by_state["late_percent"].values[0], 1)
-    average = round(national_late, 1)
+    late_percent = late_by_state["late_percent"].values[0]
     if len(late_by_state) == 1:
-        return f"In **{state}**, **{late_percent}%** of the deliveries are late (national average {average}%)."
+        return f"In **{state}**, **{late_percent:.1f}%** of the deliveries are late (national average {national_late:.1f}%)."
     else:
-        return f"**{state}** has the most late deliveries (**{late_percent}%**, national average {average}%)."
+        return f"**{state}** has the most late deliveries (**{late_percent:.1f}%**, national average {national_late:.1f}%)."
 
 
 def answer_late_month(late_by_month):
@@ -209,7 +208,7 @@ def answer_late_month(late_by_month):
     if len(late_by_month) == 0:
         return ""
     worst = late_by_month.sort_values("late_percent", ascending=False)
-    return f"The worst month is **{worst.index[0]}** (**{round(worst['late_percent'].values[0], 1)}%**)."
+    return f"The worst month is **{worst.index[0]}** (**{worst['late_percent'].values[0]:.1f}%**)."
 
 
 def answer_sellers(scorecard):
@@ -244,6 +243,21 @@ def show_bar_chart(names, values, colors, title, y_label, value_format, size=WID
     finish_chart(fig, ax, title, "", y_label)
     st.pyplot(fig)
     plt.close(fig)  # close the figure to free memory
+
+
+def show_sales_bars(names, values, colors, title):
+    """Bar chart of sales, with whole numbers: thousand BRL, or BRL if the sales are small."""
+    if max(values) >= 100000:
+        unit = 1000
+        y_label = "Sales (thousand BRL)"
+    else:
+        unit = 1
+        y_label = "Sales (BRL)"
+
+    rounded_values = []
+    for value in values:
+        rounded_values.append(round(value / unit))
+    show_bar_chart(names, rounded_values, colors, title, y_label, "%d")
 
 
 def show_month_chart(months, values, color, title, y_label):
@@ -291,11 +305,11 @@ def show_score_chart(delivered):
 def show_sales_metric(value):
     """Sales in millions, thousands or BRL: the unit is in the label."""
     if value >= 1000000:
-        st.metric("Sales (million BRL)", round(value / 1000000, 2))
+        st.metric("Sales (million BRL)", f"{value / 1000000:.2f}")
     elif value >= 1000:
-        st.metric("Sales (thousand BRL)", round(value / 1000, 1))
+        st.metric("Sales (thousand BRL)", f"{value / 1000:.1f}")
     else:
-        st.metric("Sales (BRL)", round(value, 2))
+        st.metric("Sales (BRL)", f"{value:.0f}")
 
 
 # ------------------------------------------------------------
@@ -313,11 +327,11 @@ def panel_overview(delivered, sales):
     # A mean cannot be computed without orders
     score_text = "n/a"
     if len(reviewed) > 0:
-        score_text = round(reviewed["review_score"].mean(), 2)
+        score_text = f"{reviewed['review_score'].mean():.2f}"
 
     late_text = "n/a"
     if len(delivered) > 0:
-        late_text = f"{round(delivered['is_late'].mean() * 100, 1)}%"
+        late_text = f"{delivered['is_late'].mean() * 100:.1f}%"
 
     col1, col2, col3, col4 = st.columns(4)
     with col1:
@@ -365,13 +379,11 @@ def panel_sales(sales, sales_all_categories, category):
         else:
             colors.append(GREY)
 
-    show_bar_chart(
+    show_sales_bars(
         two_lines(category_sales.index, "_"),
-        category_sales.values / 1000,
+        category_sales.values,
         colors,
         "Sales of the top categories",
-        "Sales (thousand BRL)",
-        "%.1f",
     )
     if category is not None:
         if category in list(category_sales.index):
@@ -387,16 +399,16 @@ def panel_sales(sales, sales_all_categories, category):
         return
 
     names = list(state_sales.index[:TOP_STATES])
-    values = list(state_sales.values[:TOP_STATES] / 1000)
+    values = list(state_sales.values[:TOP_STATES])
     if len(state_sales) > TOP_STATES:
         names.append("Others")
-        values.append(state_sales.values[TOP_STATES:].sum() / 1000)
+        values.append(state_sales.values[TOP_STATES:].sum())
 
     colors = [BLUE]  # the first state is blue
     for i in range(1, len(names)):
         colors.append(GREY)
 
-    show_bar_chart(names, values, colors, "Sales by customer state", "Sales (thousand BRL)", "%.1f")
+    show_sales_bars(names, values, colors, "Sales by customer state")
 
 
 def panel_delivery(delivered, national_late, category):
@@ -424,7 +436,7 @@ def panel_delivery(delivered, national_late, category):
             late_by_state.index,
             late_by_state["late_percent"].values,
             colors,
-            f"Late deliveries by customer state (national average: {round(national_late, 1)}%)",
+            f"Late deliveries by customer state (national average: {national_late:.1f}%)",
             "Late deliveries (%)",
             "%.1f",
         )
@@ -488,9 +500,7 @@ def panel_sellers(sales, sellers):
     table = table[["seller_id", "tier", "revenue", "orders", "avg_review_score", "late_percent"]]
     # The first 8 characters are enough: they are different for every seller
     table["seller_id"] = table["seller_id"].apply(lambda s: s[:8])
-    table["revenue"] = round(table["revenue"], 2)
-    table["avg_review_score"] = round(table["avg_review_score"], 2)
-    table["late_percent"] = round(table["late_percent"], 1)
+    table["revenue"] = round(table["revenue"], 0).astype(int)
     table = table.rename(columns={
         "seller_id": "Seller",
         "tier": "Tier",
@@ -499,8 +509,8 @@ def panel_sellers(sales, sellers):
         "avg_review_score": "Review score",
         "late_percent": "Late (%)",
     })
-    table = table.reset_index(drop=True)
-    st.dataframe(table)
+    table.index = range(1, len(table) + 1)  # position of the seller: 1, 2, 3...
+    st.dataframe(table.style.format({"Review score": "{:.2f}", "Late (%)": "{:.1f}"}))
 
 
 # ------------------------------------------------------------
