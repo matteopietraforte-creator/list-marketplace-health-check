@@ -9,7 +9,7 @@ GitHub repository: https://github.com/matteopietraforte-creator/list-marketplace
 **Main results** (orders from January 2017 to August 2018):
 
 - **Late deliveries go with low scores.** The mean review score is 4.31 for early orders, 2.72 for orders up to 7 days late and 1.70 for orders more than 7 days late. This is a relation, not a proof of cause.
-- **Delays depend on the state.** 6.8% of the delivered orders are late, but the percentage goes from 4.5% in São Paulo (SP) to 21.5% in Alagoas (AL).
+- **Delays depend on the state.** 6.8% of the delivered orders are late, but the percentage goes from 2.8% in Amazonas (AM) to 21.5% in Alagoas (AL); São Paulo (SP), the biggest state by orders, has 4.5%.
 - **Sales grew in 2017 and then stayed stable.** The total sales value is 13.45 million BRL. Monthly sales went from 120 thousand BRL in January 2017 to 1.0 million in November 2017, and stayed between 838 and 994 thousand in 2018.
 - **Few sellers reach the Gold tier.** Only 43 of the 3,029 sellers are Gold and they make 3.1% of the sales, while Bronze sellers make 34.3%. To be Gold a seller needs three things together: a good review score (at least 4.5), few late orders (at most 5%) and sales above the median. Many sellers with high sales do not respect the limit on the score or the limit on the delays.
 
