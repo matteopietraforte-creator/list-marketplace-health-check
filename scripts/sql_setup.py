@@ -31,6 +31,7 @@ DB_PATH = "data/olist.db"
 # "YYYY-MM-DD HH:MM:SS", which can be compared and sorted like dates.
 #
 # FOREIGN KEY ... REFERENCES ... declares the links between the tables
+# (build_database turns on their check with PRAGMA foreign_keys = ON)
 # (for example every order belongs to a customer). The tables are created
 # in the order of these links: first the "parent" tables (customers,
 # sellers, products), then the tables that refer to them.
@@ -203,6 +204,10 @@ def build_database(db_path=DB_PATH):
     """
     connection = sqlite3.connect(db_path)
     cursor = connection.cursor()
+
+    # SQLite checks the FOREIGN KEY links only if this is ON (it is OFF by default):
+    # a row that points to a missing order, product, seller or customer is refused
+    cursor.execute("PRAGMA foreign_keys = ON")
 
     for table_name in CREATE_STATEMENTS:
         try:

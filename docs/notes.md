@@ -64,8 +64,9 @@ Notes collected during the project, to be used later in the README.
 ## SQLite database (`scripts/sql_setup.py`, `scripts/sql_queries.py`)
 
 - 8 tables with `PRIMARY KEY` and `FOREIGN KEY`. The foreign keys declare the links between the
-  tables; the integrity of the keys is checked in pandas by `sanity_checks()` in `01_cleaning.py`
-  (every `order_id`, `product_id` and `seller_id` of `order_items` exists in its main table).
+  tables; `build_database` turns on their check with `PRAGMA foreign_keys = ON`, so SQLite refuses a row
+  that points to a missing key. The keys are also checked in pandas by `sanity_checks()` in
+  `01_cleaning.py` (every `order_id`, `product_id` and `seller_id` of `order_items` exists in its main table).
 - `order_items`, `order_payments` and `order_reviews` have no column that is unique by itself, so they
   have an extra `id INTEGER PRIMARY KEY`, with the numbers 1 to n created in pandas before the insert.
 - The `geolocation` file of the dataset is not used, because the analysis works by state (`customer_state`,
@@ -77,9 +78,14 @@ Notes collected during the project, to be used later in the README.
   CSV files (for example after running `01_cleaning.py` or `business_logic.py` again), **delete
   `data/olist.db`** and run `04_sql_check.py` again; the SQL–pandas comparisons show "DIFFERENT" if
   the database is older than the CSV files.
-- Queries join **at most 3 tables**. The month of a date is computed in pandas, not in SQL; top N and
-  the minimum number of orders are applied in pandas after the query. In `top_sellers` the city and
-  state of the sellers are added with `pd.merge` after the query, from the `sellers` table.
+- Queries join **at most 3 tables**. Every table has a short alias (`orders AS o`, `order_items AS oi`, ...)
+  and the computed columns have a name with `AS` (`SUM(oi.price) AS revenue`), used again in `ORDER BY`.
+  Sales exclude `NOT IN ('canceled', 'unavailable')`. In `sales_by_month` the month is computed in SQL with
+  `strftime('%Y-%m', ...)` and `GROUP BY month`; `sales_by_category` keeps the top N with `LIMIT`;
+  `top_sellers` keeps the sellers with at least 10 orders with `HAVING COUNT(DISTINCT oi.order_id) >= ?`,
+  then the first N with `LIMIT`. In `top_sellers` the city and state of the sellers are added with
+  `pd.merge` after the query, from the `sellers` table. In the app (`load_selection`) the month is still
+  computed in pandas, because the app needs the single orders, not the totals.
 - In `satisfaction_by_state`, the late rate counts every order once (orders + customers), while the
   mean review score counts every review once (an order with two reviews counts twice). In the EDA
   notebook (Section 6, late vs on-time orders) the score of an order is the mean of its reviews
