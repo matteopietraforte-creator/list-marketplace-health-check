@@ -132,7 +132,7 @@ Details: the score goes from 4.31 for orders 7 or more days early to 1.70 for or
 - **Delivery first (H1).** Late orders have a score about 2 points lower: reducing the late deliveries, especially the long ones, is the most direct way to improve the reviews.
 - **Two levels for the states (H2).** The North-East has the highest shares of late deliveries (AL 21.5%, MA 17.5%), so its estimated delivery dates should be reviewed. But SP and RJ together have 3,312 of the 6,532 late orders (50.7%): RJ should come first, because it has both a high share (12.1%) and many orders.
 - **Price (H3).** The price is not related to the score in our data, so delivery is a better place to act.
-- **Quality, not only volume (H4).** High sales do not mean a better service, so sellers should be promoted by their score and late orders too. The Bronze sellers make 34.3% of the sales: helping the big ones to reduce their late orders would improve a large part of the sales.
+- **Quality, not only volume (H4).** High sales do not mean a better service, so sellers should be promoted by their score and late orders too. The Bronze sellers make 34.3% of the sales: helping the big ones to reduce their late orders would improve the service on a large part of the sales.
 
 **Limitations**
 

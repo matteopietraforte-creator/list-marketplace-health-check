@@ -563,8 +563,8 @@ def panel_conclusions():
         f"**H4 - {HYPOTHESES['H4']} Supported.** The correlation between the sales and the mean score "
         "of the 1,258 sellers with at least 10 orders is -0.03 (supported below 0.1). None of the 10 sellers "
         "with the highest sales is Gold, but the Gold sellers are only 43 of these 1,258.  \n"
-        "*Recommendation:* promote sellers by their score and late orders too, not only by their sales, and "
-        "help the big Bronze sellers (34.3% of the sales) to reduce their late orders."
+        "*Recommendation:* promote sellers by their score and late orders too, not only by their sales. "
+        "The Bronze sellers make 34.3% of the sales: help the big ones to reduce their late orders."
     )
 
     st.markdown("**Limitations**")
