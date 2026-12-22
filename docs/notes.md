@@ -20,7 +20,7 @@ Notes collected during the project, to be used later in the README.
 1. `python scripts/01_cleaning.py` – raw CSV files → cleaned CSV files
 2. `scripts/02_eda.ipynb` – exploratory analysis and matrix operations (Run All)
 3. `python scripts/business_logic.py` – seller scorecard and tiers → `seller_scorecard.csv`
-4. `scripts/03_plots.ipynb` – the 8 charts of the project (Run All). It reads only the CSV files, not the
+4. `scripts/03_plots.ipynb` – the 10 charts of the project and the conclusions (Run All). It reads only the CSV files, not the
    database, and needs `seller_scorecard.csv`, so it must be run after `business_logic.py`
 5. `python scripts/04_sql_check.py` – builds `data/olist.db` and checks SQL against pandas, and the
    functions of the dashboard against the queries and the notebooks
@@ -40,6 +40,26 @@ Notes collected during the project, to be used later in the README.
 - **Decision:** the outliers are kept, because they are real values (expensive or heavy products, long
   deliveries), not errors; removing the long deliveries would remove the orders that matter most for the
   review score. Medians are reported next to means.
+
+## Hypotheses and conclusions (`03_plots.ipynb`)
+
+- Four hypotheses, each measured with one number. The thresholds are practical limits chosen for this
+  project, not statistical tests:
+  - H1, late orders have lower scores: mean score of on-time minus late orders (`is_late`); supported from
+    1 point, partly from 0.3. The comparison early / more than 7 days late (4.31 against 1.70) is a detail;
+  - H2, the share of late deliveries changes a lot between states: highest minus lowest share, only states
+    with at least 100 deliveries (24 states); supported from 10 points, partly from 5;
+  - H3, the price is not related to the score: `np.corrcoef` between the price of a delivered order (sum of
+    its lines) and its score, one row per order because the review is given to the order; supported if |r|
+    is below 0.1, partly up to 0.3;
+  - H4, sellers with higher sales do not have better scores: `np.corrcoef` between sales and mean score of
+    the sellers with at least 10 orders; supported if r is below 0.1, partly up to 0.3. The number of Gold
+    sellers among the top 10 is only a description, because Gold sellers are few (43 of 1,258).
+- The outcomes are computed in the notebook (`outcome_at_least`, `outcome_below`) and written as text in
+  the README and in the tab Conclusions of the app: if the data change, the text must be checked again.
+- Chart 9 uses a random sample of 2,000 order lines (`np.random.seed(42)` and `.sample`) and transparent
+  points (`alpha`), because 109,880 points would cover each other. Chart 10 uses `common_norm=False`, so
+  each group has its own density curve: the late orders are only 6.8% and their curve would be almost flat.
 
 ## SQLite database (`scripts/sql_setup.py`, `scripts/sql_queries.py`)
 
