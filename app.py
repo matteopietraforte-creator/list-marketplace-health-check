@@ -470,13 +470,6 @@ def panel_delivery(delivered, national_late, category):
         st.write(f"The chart by month needs at least two months, with {MIN_REVIEWS} deliveries in each one.")
 
 
-def format_cell(value, number_format):
-    """Text of a table cell: the formatted number, or "n/a" if it is missing."""
-    if value == "n/a":
-        return value
-    return number_format.format(value)
-
-
 def panel_sellers(sales, sellers):
     """Tab: sellers by tier and table of the sellers with the highest sales."""
     st.subheader("Are the big sellers also the good ones?")
@@ -521,6 +514,8 @@ def panel_sellers(sales, sellers):
     # The first 8 characters are enough: they are different for every seller
     table["seller_id"] = table["seller_id"].apply(lambda s: s[:8])
     table["revenue"] = round(table["revenue"], 0).astype(int)
+    table["avg_review_score"] = round(table["avg_review_score"], 2)
+    table["late_percent"] = round(table["late_percent"], 1)
     table = table.rename(columns={
         "seller_id": "Seller",
         "tier": "Tier",
@@ -530,14 +525,9 @@ def panel_sellers(sales, sellers):
         "late_percent": "Late (%)",
     })
     table.index = range(1, len(table) + 1)  # position of the seller: 1, 2, 3...
-    # Only for the table on the page: missing values are shown as "n/a"
-    # (astype(object) lets a column contain both numbers and text)
-    for column in ["Review score", "Late (%)"]:
-        table[column] = table[column].astype(object).fillna("n/a")
-    st.dataframe(table.style.format({
-        "Review score": lambda value: format_cell(value, "{:.2f}"),
-        "Late (%)": lambda value: format_cell(value, "{:.1f}"),
-    }))
+    # style.format shows always 2 decimals for the score (5.00, not 5) and 1 for the percentage
+    st.dataframe(table.style.format({"Review score": "{:.2f}", "Late (%)": "{:.1f}"}))
+    st.markdown("A cell with None means that the seller has no reviewed or no delivered orders in this selection.")
 
 
 def panel_conclusions():
