@@ -4,6 +4,8 @@ Step 7 - Streamlit dashboard.
 The app reads the data from the SQLite database (data/olist.db) and shows
 metrics, charts and a table that change with the filters of the sidebar.
 Every tab starts with a question, then its answer, then the charts.
+The last tab, Conclusions, shows the outcome of the four hypotheses of the
+project on the whole period: it does not change with the filters.
 If the database does not exist yet, the app builds it from the CSV files.
 
 Run it from the project folder with:
@@ -63,6 +65,14 @@ TOP_STATES = 9
 TOP_SELLERS = 10
 
 NO_DATA = "No data for these filters."
+
+# Hypotheses of the project (tested in scripts/03_plots.ipynb)
+HYPOTHESES = {
+    "H1": "Late orders have lower review scores.",
+    "H2": "The share of late deliveries changes a lot between states.",
+    "H3": "The price is not related to the review score.",
+    "H4": "Sellers with higher sales do not have better review scores.",
+}
 
 
 # ------------------------------------------------------------
@@ -319,6 +329,7 @@ def show_sales_metric(value):
 def panel_overview(delivered, sales):
     """Tab: key result, main numbers and sales by month."""
     st.subheader("Are late deliveries linked to unhappy customers?")
+    st.markdown(f"*Hypothesis H1: {HYPOTHESES['H1']}*")
     st.markdown(answer_overview(delivered))
     show_score_chart(delivered)
 
@@ -414,6 +425,7 @@ def panel_sales(sales, sales_all_categories, category):
 def panel_delivery(delivered, national_late, category):
     """Tab: late deliveries by state and by month."""
     st.subheader("Where and when are deliveries late?")
+    st.markdown(f"*Hypothesis H2: {HYPOTHESES['H2']}*")
     if len(delivered) == 0:
         st.write(NO_DATA)
         return
@@ -468,6 +480,7 @@ def format_cell(value, number_format):
 def panel_sellers(sales, sellers):
     """Tab: sellers by tier and table of the sellers with the highest sales."""
     st.subheader("Are the big sellers also the good ones?")
+    st.markdown(f"*Hypothesis H4: {HYPOTHESES['H4']}*")
     if len(sales) == 0:
         st.write(NO_DATA)
         return
@@ -527,6 +540,52 @@ def panel_sellers(sales, sellers):
     }))
 
 
+def panel_conclusions():
+    """Tab: outcome of the hypotheses, recommendations and limitations (numbers of 03_plots.ipynb)."""
+    st.subheader("What do the data say about our hypotheses?")
+    st.markdown(
+        "These results are for January 2017 - August 2018 and do not change with the filters. "
+        "The outcomes use practical thresholds chosen for this project, not statistical tests."
+    )
+
+    st.markdown(
+        f"**H1 - {HYPOTHESES['H1']} Supported.** On-time orders have a mean review score of 4.29, "
+        "late orders 2.27: a difference of 2.02 points (supported from 1 point). The score goes from 4.31 "
+        "for orders 7 or more days early to 1.70 for orders more than 7 days late.  \n"
+        "*Recommendation:* reduce the late deliveries, especially the long ones: it is the most direct way "
+        "to improve the reviews."
+    )
+    st.markdown(
+        f"**H2 - {HYPOTHESES['H2']} Supported.** Among the 24 states with at least 100 deliveries, "
+        "the share of late deliveries goes from 2.8% (AM) to 21.5% (AL): 18.7 points (supported from 10).  \n"
+        "*Recommendation:* review the estimated delivery dates in the North-East (AL 21.5%, MA 17.5%). "
+        "But SP and RJ together have 3,312 of the 6,532 late orders (50.7%): act first on RJ, which has both "
+        "a high share (12.1%) and many orders."
+    )
+    st.markdown(
+        f"**H3 - {HYPOTHESES['H3']} Supported.** The correlation between the price of an order and its "
+        "score is -0.035 (supported below 0.1 in absolute value). From the cheapest to the most expensive "
+        "quarter of the orders, the mean score goes down only a little, from 4.22 to 4.07.  \n"
+        "*Recommendation:* the price is not related to the score in our data, so delivery is a better place "
+        "to act."
+    )
+    st.markdown(
+        f"**H4 - {HYPOTHESES['H4']} Supported.** The correlation between the sales and the mean score "
+        "of the 1,258 sellers with at least 10 orders is -0.03 (supported below 0.1). None of the 10 sellers "
+        "with the highest sales is Gold, but the Gold sellers are only 43 of these 1,258.  \n"
+        "*Recommendation:* promote sellers by their score and late orders too, not only by their sales, and "
+        "help the big Bronze sellers (34.3% of the sales) to reduce their late orders."
+    )
+
+    st.markdown("**Limitations**")
+    st.markdown(
+        "- Correlation is not causation: the results show relations, not causes.\n"
+        "- August 2018 is incomplete: its last days are only partly recorded.\n"
+        "- States with few orders (for example RR, 40 deliveries) give percentages that are not reliable.\n"
+        "- The data are from 2017-2018, so they describe the marketplace in those years, not today."
+    )
+
+
 # ------------------------------------------------------------
 # Main logic
 # ------------------------------------------------------------
@@ -583,7 +642,9 @@ def main():
 
     delivered = get_delivered(orders)
 
-    tab_overview, tab_sales, tab_delivery, tab_sellers = st.tabs(["Overview", "Sales", "Delivery", "Sellers"])
+    tab_overview, tab_sales, tab_delivery, tab_sellers, tab_conclusions = st.tabs(
+        ["Overview", "Sales", "Delivery", "Sellers", "Conclusions"]
+    )
 
     with tab_overview:
         panel_overview(delivered, sales)
@@ -596,6 +657,9 @@ def main():
 
     with tab_sellers:
         panel_sellers(sales, sellers)
+
+    with tab_conclusions:
+        panel_conclusions()
 
 
 st.set_page_config(page_title="Marketplace Health Check", layout="wide")

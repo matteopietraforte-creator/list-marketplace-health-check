@@ -94,7 +94,7 @@ Files with a number are steps to run in order. The other files in `scripts/` con
 | `scripts/chart_style.py` | Contains the style of the charts (theme, colours, sizes, titles), used by the app and by `03_plots.ipynb`. |
 | `scripts/sql_setup.py` | Creates the tables of the SQLite database and fills them with the cleaned CSV files. |
 | `scripts/sql_queries.py` | Contains the SQL queries, including the ones with the filters of the app. |
-| `app.py` | Streamlit app with filters, metrics, charts and a table. |
+| `app.py` | Streamlit app with filters, metrics, charts, a table and the conclusions. |
 
 More details about the choices made in the project are in the file `docs/notes.md` of the GitHub repository.
 
@@ -112,7 +112,7 @@ streamlit run app.py
 
 The app opens in the browser. At the first start it builds the database from the cleaned files in `data/processed/`, if it does not exist yet. These files are in the GitHub repository; if you have only the code, do steps 2 and 4 first to create them.
 
-The filters in the sidebar are the months, the customer states and the product category. The app has four tabs: Overview, Sales, Delivery and Sellers. Each tab starts with a question and its answer, which changes with the filters.
+The filters in the sidebar are the months, the customer states and the product category. The app has five tabs: Overview, Sales, Delivery, Sellers and Conclusions. The first four start with a question and its answer, which changes with the filters; Overview, Delivery and Sellers also show the hypothesis they are about (H1, H2 and H4). The tab Conclusions shows the outcome of the four hypotheses, the recommendations and the limitations, for the whole period: it does not change with the filters.
 
 ## e) Conclusions and limitations
 

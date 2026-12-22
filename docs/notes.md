@@ -105,6 +105,9 @@ Notes collected during the project, to be used later in the README.
   of the median is visible.
 - The queries a–f have a fixed period, so the app does not use them: `04_sql_check.py` uses them to check
   that the app gives the same numbers when there are no filters.
+- **Tab Conclusions:** the outcome of the hypotheses, the recommendations and the limitations, written as
+  text with the numbers of `03_plots.ipynb` for the whole period: it does not change with the filters, so the
+  outcomes are the same as in the notebook and in the README.
 - **Path of the user:** every tab starts with a question, then its answer (a sentence that changes with the
   filters), then the charts. The tab Overview starts with the key result of the project: the mean review
   score by delivery time.
