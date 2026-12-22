@@ -26,6 +26,21 @@ Notes collected during the project, to be used later in the README.
    functions of the dashboard against the queries and the notebooks
 6. `streamlit run app.py` – the dashboard
 
+## Distributions and outliers (`02_eda.ipynb`, Section 8)
+
+- One function, `spread_summary`, is used in a loop on `delivery_days` (one row per delivered order), `price`
+  and `freight_value` (one row per order line of the sales), after `dropna`.
+- It computes the quartiles with `np.percentile`, the IQR, the outliers outside Q1 − 1.5 × IQR and
+  Q3 + 1.5 × IQR, the values with |z| > 3, the skewness (mean of z³) and the kurtosis (mean of z⁴ − 3).
+- `x` is a NumPy array, so `x.std()` divides by n (pandas `.std()` divides by n − 1). The same standard
+  deviation is used for z, the skewness and the kurtosis.
+- The three variables are skewed to the right with heavy tails. The IQR rule finds more outliers than
+  |z| > 3, because the tail makes the standard deviation large. For `delivery_days`, |z| > 3 means more than
+  40.7 days: these are the 1,594 long deliveries (more than 40 days) not shown in chart 4.
+- **Decision:** the outliers are kept, because they are real values (expensive or heavy products, long
+  deliveries), not errors; removing the long deliveries would remove the orders that matter most for the
+  review score. Medians are reported next to means.
+
 ## SQLite database (`scripts/sql_setup.py`, `scripts/sql_queries.py`)
 
 - 8 tables with `PRIMARY KEY` and `FOREIGN KEY`. The foreign keys declare the links between the

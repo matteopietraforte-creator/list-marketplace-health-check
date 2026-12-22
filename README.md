@@ -6,6 +6,13 @@ GitHub repository: https://github.com/matteopietraforte-creator/list-marketplace
 
 **Research question:** How healthy is the Olist marketplace in terms of sales, deliveries, customer satisfaction and sellers? In particular, is a late delivery related to a lower review score?
 
+**Hypotheses** (tested with numbers in `scripts/03_plots.ipynb`):
+
+- **H1:** Late orders have lower review scores.
+- **H2:** The share of late deliveries changes a lot between states.
+- **H3:** The price is not related to the review score.
+- **H4:** Sellers with higher sales do not have better review scores.
+
 **Main results** (orders from January 2017 to August 2018):
 
 - **Late deliveries go with low scores.** The mean review score is 4.31 for early orders, 2.72 for orders up to 7 days late and 1.70 for orders more than 7 days late. This is a relation, not a proof of cause.
@@ -80,7 +87,7 @@ Files with a number are steps to run in order. The other files in `scripts/` con
 | File | Description |
 |---|---|
 | `scripts/01_cleaning.py` | Cleans the original CSV files and saves the results in `data/processed/`. |
-| `scripts/02_eda.ipynb` | Explores the data with pandas and does the matrix operations with NumPy. |
+| `scripts/02_eda.ipynb` | Explores the data with pandas, studies the distributions and the outliers, and does the matrix operations with NumPy. |
 | `scripts/03_plots.ipynb` | Shows the main results with 8 charts and a short comment for each one. |
 | `scripts/04_sql_check.py` | Runs the SQL queries and checks that SQL, pandas and the app give the same numbers. |
 | `scripts/business_logic.py` | Contains the rules of the project (delivery classes, seller tiers) and creates `seller_scorecard.csv`. |
