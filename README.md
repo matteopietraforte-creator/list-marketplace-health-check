@@ -15,7 +15,7 @@ GitHub repository: https://github.com/matteopietraforte-creator/list-marketplace
 
 **Main results** (orders from January 2017 to August 2018):
 
-- **Late deliveries go with low scores.** The mean review score is 4.29 for on-time orders and 2.27 for late orders. It goes from 4.31 for early orders to 2.72 for orders up to 7 days late and 1.70 for orders more than 7 days late. This is a relation, not a proof of cause.
+- **Late deliveries go with low scores.** The mean review score is 4.29 for orders that are not late (early and on time together) and 2.27 for all late orders. It goes from 4.31 for early orders to 2.72 for orders up to 7 days late and 1.70 for orders more than 7 days late. This is a relation, not a proof of cause.
 - **Delays depend on the state.** 6.8% of the delivered orders are late, but the percentage goes from 2.8% in Amazonas (AM) to 21.5% in Alagoas (AL); São Paulo (SP), the biggest state by orders, has 4.5%.
 - **Sales grew in 2017 and then stayed stable.** The total sales value is 13.45 million BRL. Monthly sales went from 120 thousand BRL in January 2017 to 1.0 million in November 2017, and stayed between 838 and 994 thousand in 2018.
 - **Few sellers reach the Gold tier.** Only 43 of the 3,029 sellers are Gold and they make 3.1% of the sales, while Bronze sellers make 34.3%. To be Gold a seller needs three things together: a good review score (at least 4.5), few late orders (at most 5%) and sales above the median. Many sellers with high sales do not respect the limit on the score or the limit on the delays.
@@ -120,7 +120,7 @@ The outcome of each hypothesis uses practical thresholds chosen for this project
 
 | | Hypothesis | Measure | Result | Outcome |
 |---|---|---|---|---|
-| H1 | Late orders have lower review scores. | mean score, on-time − late orders (supported from 1 point) | 4.29 − 2.27 = 2.02 points | **Supported** |
+| H1 | Late orders have lower review scores. | mean score, not late − late orders (not late = early and on time together; supported from 1 point) | 4.29 − 2.27 = 2.02 points | **Supported** |
 | H2 | The share of late deliveries changes a lot between states. | highest − lowest share of late deliveries, states with at least 100 deliveries (supported from 10 points) | 21.5% (AL) − 2.8% (AM) = 18.7 points | **Supported** |
 | H3 | The price is not related to the review score. | correlation between order price and score (supported below 0.1 in absolute value) | r = −0.035 | **Supported** |
 | H4 | Sellers with higher sales do not have better review scores. | correlation between sales and mean score, sellers with at least 10 orders (supported below 0.1) | r = −0.03 | **Supported** |
@@ -129,7 +129,7 @@ Details: the score goes from 4.31 for orders 7 or more days early to 1.70 for or
 
 **Recommendations**
 
-- **Delivery first (H1).** Late orders have a score about 2 points lower: reducing the late deliveries, especially the long ones, is the most direct way to improve the reviews.
+- **Delivery first (H1).** Late orders have a score about 2 points lower: reducing the late deliveries, especially the long ones, is the first thing to work on, because it has the strongest relation with the score among the variables analysed.
 - **Two levels for the states (H2).** The North-East has the highest shares of late deliveries (AL 21.5%, MA 17.5%), so its estimated delivery dates should be reviewed. But SP and RJ together have 3,312 of the 6,532 late orders (50.7%): RJ should come first, because it has both a high share (12.1%) and many orders.
 - **Price (H3).** The price is not related to the score in our data, so delivery is a better place to act.
 - **Quality, not only volume (H4).** High sales do not mean a better service, so sellers should be promoted by their score and late orders too. The Bronze sellers make 34.3% of the sales: helping the big ones to reduce their late orders would improve the service on a large part of the sales.

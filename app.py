@@ -532,18 +532,18 @@ def panel_sellers(sales, sellers):
 
 def panel_conclusions():
     """Tab: outcome of the hypotheses, recommendations and limitations (numbers of 03_plots.ipynb)."""
-    st.subheader("What do the data say about our hypotheses?")
+    st.subheader("What do the data say about the hypotheses?")
     st.markdown(
         "These results are for January 2017 - August 2018 and do not change with the filters. "
         "The outcomes use practical thresholds chosen for this project, not statistical tests."
     )
 
     st.markdown(
-        f"**H1 - {HYPOTHESES['H1']} Supported.** On-time orders have a mean review score of 4.29, "
-        "late orders 2.27: a difference of 2.02 points (supported from 1 point). The score goes from 4.31 "
-        "for orders 7 or more days early to 1.70 for orders more than 7 days late.  \n"
-        "*Recommendation:* reduce the late deliveries, especially the long ones: it is the most direct way "
-        "to improve the reviews."
+        f"**H1 - {HYPOTHESES['H1']} Supported.** Orders that are not late (early and on time together) have "
+        "a mean review score of 4.29, all late orders 2.27: a difference of 2.02 points (supported from 1 point). "
+        "The score goes from 4.31 for orders 7 or more days early to 1.70 for orders more than 7 days late.  \n"
+        "*Recommendation:* reduce the late deliveries, especially the long ones: it is the first thing to work on, "
+        "because it has the strongest relation with the score among the variables analysed."
     )
     st.markdown(
         f"**H2 - {HYPOTHESES['H2']} Supported.** Among the 24 states with at least 100 deliveries, "
