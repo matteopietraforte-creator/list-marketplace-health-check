@@ -1,5 +1,5 @@
 """
-Step 7 - Streamlit dashboard.
+Streamlit dashboard.
 
 The app reads the data from the SQLite database (data/olist.db) and shows
 metrics, charts and a table that change with the filters of the sidebar.

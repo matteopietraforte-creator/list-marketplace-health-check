@@ -1,5 +1,5 @@
 """
-Step 5 - SQLite database.
+SQLite database.
 
 This module builds the SQLite database data/olist.db from the cleaned CSV
 files in data/processed/. The main function is build_database(db_path).

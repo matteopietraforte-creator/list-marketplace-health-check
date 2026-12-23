@@ -1,5 +1,5 @@
 """
-Step 2 - Data cleaning.
+Data cleaning.
 
 This script reads the raw Olist CSV files from data/raw/, cleans each
 table and saves the cleaned tables as CSV files in data/processed/.

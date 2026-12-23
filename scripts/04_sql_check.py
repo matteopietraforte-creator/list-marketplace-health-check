@@ -1,5 +1,5 @@
 """
-Step 5 - SQL check.
+SQL check.
 
 This script:
 1. builds the SQLite database (sql_setup.build_database), if it does not
@@ -166,7 +166,7 @@ def main():
     print("------------------------")
 
     # Order lines of the period, without canceled and unavailable orders
-    # (the same function used for the seller scorecard in Step 4)
+    # (the same function used for the seller scorecard in business_logic.py)
     lines = load_sales_lines()
     products = pd.read_csv(PROCESSED_DIR + "products.csv")
     lines = lines.merge(products, on="product_id", how="left")
@@ -223,7 +223,7 @@ def main():
         ["orders", "late_percent", "avg_review_score"],
     )
 
-    # e. Revenue and orders of the top 50 sellers vs the scorecard of Step 4
+    # e. Revenue and orders of the top 50 sellers vs the scorecard of business_logic.py
     scorecard = pd.read_csv(PROCESSED_DIR + "seller_scorecard.csv")
     sql_sellers = results["e. top_sellers"]
     pandas_sellers = scorecard[scorecard["seller_id"].isin(sql_sellers["seller_id"])]

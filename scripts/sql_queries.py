@@ -1,11 +1,11 @@
 """
-Step 5 - SQL queries.
+SQL queries.
 
 One function for each query. Every function receives an open connection
 to the SQLite database (see sql_setup.py), runs the query with parameters
 (?), reads the result with fetchall and returns a pandas DataFrame.
 
-Common rules of the queries (the same as in the pandas analysis of Step 3):
+Common rules of the queries (the same as in the pandas analysis of 02_eda.ipynb):
 - only orders purchased in the analysis period, January 2017 - August 2018;
 - for sales, canceled and unavailable orders are not counted;
 - revenue = sum of the product prices (price), without the shipping cost;
@@ -215,7 +215,7 @@ def top_sellers(connection, top_n=20, min_orders=10):
     Sellers with the highest revenue, with their tier from the scorecard.
 
     Tables: order_items (products sold) + orders (period and status)
-    + seller_scorecard (tier, mean score and late rate of Step 4).
+    + seller_scorecard (tier, mean score and late rate from business_logic.py).
     GROUP BY computes revenue and number of orders of each seller.
     HAVING keeps only the groups (sellers) with at least min_orders orders:
     WHERE filters the rows before GROUP BY, HAVING filters the groups after

@@ -1,5 +1,5 @@
 """
-Step 4 - Business logic functions.
+Business logic functions.
 
 This is a module: its functions can be imported by other files of the
 project (for example the Streamlit app), with
@@ -27,7 +27,7 @@ import pandas as pd
 # Folder of the cleaned files (the script is run from the project folder)
 PROCESSED_DIR = "data/processed/"
 
-# Analysis period chosen in Step 3 (the end date is excluded)
+# Analysis period chosen in 02_eda.ipynb (the end date is excluded)
 START_DATE = "2017-01-01"
 END_DATE = "2018-09-01"
 
@@ -155,7 +155,7 @@ def seller_tier(revenue, avg_score, late_rate, orders, revenue_median):
       orders), mean score >= 4.5 and
       late orders <= 5%. The seller is in the bigger half by sales, and is
       clearly better than the platform average (mean score about 4.1,
-      about 7% of late orders in Step 3).
+      about 7% of late orders in 02_eda.ipynb).
     - Silver: mean score >= 4.0 and late orders <= 10%, with any revenue.
       The seller is close to the platform average or better.
     - Bronze: all the other sellers, below the platform average on score
@@ -249,7 +249,7 @@ def load_sales_lines():
     """
     Build the table of order lines used for the seller scorecard.
 
-    Same choices as in Step 3: orders purchased in the analysis period,
+    Same choices as in 02_eda.ipynb: orders purchased in the analysis period,
     without canceled and unavailable orders, and one review score per order
     (the mean of its reviews, because some orders have more than one).
     """

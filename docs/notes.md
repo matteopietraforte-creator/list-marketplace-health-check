@@ -1,6 +1,6 @@
 # Project notes
 
-Notes collected during the project, to be used later in the README.
+Notes on the choices made in the project.
 
 ## File naming convention
 
