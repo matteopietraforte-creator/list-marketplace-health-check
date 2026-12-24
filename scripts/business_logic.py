@@ -1,8 +1,8 @@
 """
 Business rules of the project: delivery classes, seller scorecard and seller tiers.
 
-The functions are imported by the app. Running the file prints an example of
-every function and saves data/processed/seller_scorecard.csv.
+The functions are imported by the app. Running the file saves
+data/processed/seller_scorecard.csv and prints the number of sellers by tier.
 
 Run it from the project folder with:
     python scripts/business_logic.py
@@ -132,7 +132,7 @@ def assign_tiers(scorecard):
 
 
 # ---------------------------------------------------------------------------
-# Data used by the examples
+# Data of the scorecard
 # ---------------------------------------------------------------------------
 
 def load_sales_lines():
@@ -157,68 +157,14 @@ def load_sales_lines():
 
 
 # ---------------------------------------------------------------------------
-# Examples of use
+# Main program: seller scorecard with the tiers
 # ---------------------------------------------------------------------------
 
 if __name__ == "__main__":
+    scorecard = assign_tiers(seller_scorecard(load_sales_lines()))
 
-    print("1. classify_delivery")
-    print("--------------------")
-    for example in [-10, -7, -3, 0, 1, 7, 12, None]:
-        print("delay_days =", example, "->", classify_delivery(example))
-
-    lines = load_sales_lines()
-
-    print()
-    print("1b. classify_delivery on all the orders of the analysis period")
-    print("-------------------------------------------------------------")
-    one_row_per_order = lines.drop_duplicates(subset="order_id")
-    delivery_classes = []
-    for delay in one_row_per_order["delay_days"]:
-        delivery_classes.append(classify_delivery(delay))
-    classes_table = pd.DataFrame({"delivery_class": delivery_classes})
-    print(classes_table["delivery_class"].value_counts())
-
-    print()
-    print("2. seller_scorecard")
-    print("-------------------")
-    scorecard = seller_scorecard(lines)
-    print("Sellers:", len(scorecard))
-    print(scorecard.head())
-
-    print()
-    print("3. seller_tier")
-    print("--------------")
-    # In these examples the median revenue of the rated sellers is 3890 BRL
-    print("revenue 5000, score 4.8, late 2%,  50 orders ->", seller_tier(5000, 4.8, 2, 50, 3890))
-    print("revenue 500,  score 4.8, late 2%,  50 orders ->", seller_tier(500, 4.8, 2, 50, 3890))
-    print("revenue 5000, score 3.5, late 20%, 50 orders ->", seller_tier(5000, 3.5, 20, 50, 3890))
-    print("revenue 120,  score 5.0, late 0%,   1 order  ->", seller_tier(120, 5.0, 0, 1, 3890))
-    print("no reviews,                        50 orders ->", seller_tier(5000, None, 0, 50, 3890))
-
-    print()
-    print("4. assign_tiers")
-    print("---------------")
-    scorecard = assign_tiers(scorecard)
-    rated_sellers = scorecard[scorecard["orders"] >= MIN_ORDERS]
-    print("Median revenue of the sellers with at least", MIN_ORDERS, "orders (BRL):", round(np.median(rated_sellers["revenue"]), 2))
+    print("Sellers by tier:")
     print(scorecard["tier"].value_counts())
-    print()
-    print("Values by tier:")
-    tier_summary = scorecard.groupby("tier").agg(
-        sellers=("seller_id", "count"),
-        mean_revenue=("revenue", "mean"),
-        median_revenue=("revenue", "median"),
-        mean_orders=("orders", "mean"),
-        mean_score=("avg_review_score", "mean"),
-        mean_late_percent=("late_percent", "mean"),
-    )
-    print(tier_summary)
-
-    print()
-    print("Tiers of the 50 sellers with the highest revenue:")
-    top50 = scorecard.sort_values("revenue", ascending=False).head(50)
-    print(top50["tier"].value_counts())
 
     scorecard.to_csv(PROCESSED_DIR + "seller_scorecard.csv", index=False)
     print()

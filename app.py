@@ -134,26 +134,27 @@ def late_by_month_table(delivered):
 # ------------------------------------------------------------
 
 def answer_overview(delivered):
-    """Compare the mean review score of early and very late orders."""
+    """H1 in the selection: mean score of late orders against orders that are not late (is_late)."""
     reviewed = delivered.dropna(subset=["review_score"])
-    early = reviewed[reviewed["delivery_class"] == "early"]
-    very_late = reviewed[reviewed["delivery_class"] == "very late"]
+    late = reviewed[reviewed["is_late"] == 1]
+    not_late = reviewed[reviewed["is_late"] == 0]
 
-    if len(early) < MIN_REVIEWS or len(very_late) < MIN_REVIEWS:
+    if len(late) < MIN_REVIEWS or len(not_late) < MIN_REVIEWS:
         return (
             f"**Not enough data.** The answer needs at least {MIN_REVIEWS} reviewed orders that arrived "
-            f"early and {MIN_REVIEWS} that arrived more than 7 days late."
+            f"late and {MIN_REVIEWS} that were not late."
         )
 
-    early_score = early["review_score"].mean()
-    very_late_score = very_late["review_score"].mean()
-    if very_late_score < early_score:
+    late_score = late["review_score"].mean()
+    not_late_score = not_late["review_score"].mean()
+    # Same threshold as H1: a difference of at least 1 point
+    if not_late_score - late_score >= 1:
         answer = "**Yes.**"
     else:
-        answer = "**Not in this selection.**"
+        answer = "**Not clearly in this selection.**"
     return (
-        f"{answer} Orders more than 7 days late have an average review score of **{very_late_score:.2f}** "
-        f"out of 5, against **{early_score:.2f}** for early orders."
+        f"{answer} Late orders have an average review score of **{late_score:.2f}** out of 5, "
+        f"against **{not_late_score:.2f}** for orders that are not late (early and on time together)."
     )
 
 
@@ -189,7 +190,7 @@ def answer_states(sales, category):
 
 
 def answer_late_state(late_by_state, national_late):
-    """State with the most late deliveries."""
+    """State with the highest percentage of late deliveries."""
     if len(late_by_state) == 0:
         return f"**Not enough data:** no state has at least {MIN_ORDERS} deliveries in this selection."
 
@@ -198,7 +199,7 @@ def answer_late_state(late_by_state, national_late):
     if len(late_by_state) == 1:
         return f"In **{state}**, **{late_percent:.1f}%** of the deliveries are late (national average {national_late:.1f}%)."
     else:
-        return f"**{state}** has the most late deliveries (**{late_percent:.1f}%**, national average {national_late:.1f}%)."
+        return f"**{state}** has the highest percentage of late deliveries (**{late_percent:.1f}%**, national average {national_late:.1f}%)."
 
 
 def answer_late_month(late_by_month):
@@ -217,14 +218,9 @@ def answer_sellers(scorecard):
     top = scorecard.sort_values("revenue", ascending=False).head(TOP_SELLERS)
     gold = len(top[top["tier"] == "Gold"])
     bronze = len(top[top["tier"] == "Bronze"])
-
-    if gold < TOP_SELLERS / 2:
-        answer = "**Rarely.**"
-    else:
-        answer = "**Often.**"
     return (
-        f"{answer} The {TOP_SELLERS} sellers with the highest sales include **{gold} Gold** "
-        f"and **{bronze} Bronze**."
+        f"The {TOP_SELLERS} sellers with the highest sales include **{gold} Gold** and **{bronze} Bronze**. "
+        "This is only a description: H4 is tested in the tab Conclusions."
     )
 
 
@@ -343,7 +339,7 @@ def panel_overview(delivered, sales):
         st.metric("Late deliveries", late_text)
     st.markdown(
         "Sales = item prices, without freight and canceled orders (not Olist's own revenue). "
-        "Review score and late deliveries: delivered orders only."
+        "Review score and late deliveries: delivered orders only. Months without sales are not shown in the chart."
     )
 
     month_sales = sales.groupby("month")["price"].sum()
@@ -546,8 +542,8 @@ def panel_conclusions():
         f"**H3 - {HYPOTHESES['H3']} Supported.** The correlation between the price of an order and its "
         "score is -0.035 (supported below 0.1 in absolute value). From the cheapest to the most expensive "
         "quarter of the orders, the mean score goes down only a little, from 4.22 to 4.07.  \n"
-        "*Recommendation:* the price is not related to the score in our data, so delivery is a better place "
-        "to act."
+        "*Recommendation:* the price has only a very weak linear relation with the score, so delivery is a "
+        "better place to act."
     )
     st.markdown(
         f"**H4 - {HYPOTHESES['H4']} Supported.** The correlation between the sales and the mean score "

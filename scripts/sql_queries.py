@@ -88,27 +88,21 @@ def sales_by_state(connection):
 # c. Revenue and orders by month
 # ---------------------------------------------------------------------------
 
-def sales_by_month(connection, state=None):
+def sales_by_month(connection):
     """Revenue and orders for each month; strftime('%Y-%m', date) gives for example "2017-11"."""
     sql = """
         SELECT strftime('%Y-%m', o.order_purchase_timestamp) AS month,
                SUM(oi.price) AS revenue,
                COUNT(DISTINCT o.order_id) AS orders
         FROM orders AS o
-        JOIN order_items AS oi ON oi.order_id   = o.order_id
-        JOIN customers AS c    ON c.customer_id = o.customer_id
+        JOIN order_items AS oi ON oi.order_id = o.order_id
         WHERE o.order_purchase_timestamp >= ?
           AND o.order_purchase_timestamp < ?
           AND o.order_status NOT IN ('canceled', 'unavailable')
+        GROUP BY month
+        ORDER BY month
     """
     params = [START_DATE, END_DATE]
-
-    # The optional filter goes in WHERE, so it is added before GROUP BY
-    if state is not None:
-        sql = sql + " AND c.customer_state = ?"
-        params.append(state)
-
-    sql = sql + " GROUP BY month ORDER BY month"
     return run_query(connection, sql, params, ["month", "revenue", "orders"])
 
 

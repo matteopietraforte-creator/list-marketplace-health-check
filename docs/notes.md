@@ -9,7 +9,7 @@ Notes on the choices made in the project.
 - **Files without a number** (`business_logic.py`, `chart_style.py`, `sql_setup.py`, `sql_queries.py`) are **modules**:
   they contain functions that other files import (for example `from business_logic import seller_tier`).
   A Python file whose name starts with a digit cannot be imported with a normal `import`, so modules
-  never have a number. `business_logic.py` can also be run directly: its examples regenerate
+  never have a number. `business_logic.py` can also be run directly: it regenerates
   `data/processed/seller_scorecard.csv` (run it after `01_cleaning.py`).
 - All the scripts are run **from the project folder** (for example `python scripts/01_cleaning.py`),
   because the paths are written as simple text relative to it (`data/processed/...`).
@@ -37,8 +37,8 @@ Notes on the choices made in the project.
 - The three variables are skewed to the right with heavy tails. The IQR rule finds more outliers than
   |z| > 3, because the tail makes the standard deviation large. For `delivery_days`, |z| > 3 means more than
   40.7 days: these are the 1,594 long deliveries (more than 40 days) not shown in chart 3.
-- **Decision:** the outliers are kept, because they are real values (expensive or heavy products, long
-  deliveries), not errors; removing the long deliveries would remove the orders that matter most for the
+- **Decision:** the outliers are kept, because they are plausible values (expensive or heavy products, long
+  deliveries), not evident errors; removing the long deliveries would remove the orders that matter most for the
   review score. Medians are reported next to means.
 
 ## Hypotheses and conclusions (`03_plots.ipynb`)
@@ -102,9 +102,12 @@ Notes on the choices made in the project.
   only a comparison, in the chart of the late deliveries and in the key findings: all the other numbers
   follow the chosen states.
 - **Key findings:** the sentences change with the filters. They need at least 100 orders to compare states
-  and categories (one order changes a percentage by at most 1 point) and at least 30 reviewed orders in
-  each delivery class; with fewer data the sentence says so. The limit for the classes is lower because
-  very late orders are few: in 13 of the 20 months they are fewer than 100.
+  and categories (for the share of late deliveries, one order then changes the percentage by at most 1
+  point); with fewer data the sentence says so. The answer of Overview uses the same comparison as H1
+  (late against not late orders, at least 30 reviewed orders in each group) and says "Yes" only with a
+  difference of at least 1 point. The answer of Sellers is only a description: H4 is tested in the tab
+  Conclusions. The chart of the delivery classes needs 30 reviewed orders in each class, a lower limit
+  because very late orders are few: in 13 of the 20 months they are fewer than 100.
 - **Colours:** blue = main data or chosen category, red = problem (states above the national average of
   late deliveries), grey = the other bars, for comparison. The boxplot uses a light blue, so that the line
   of the median is visible.
@@ -131,8 +134,8 @@ Notes on the choices made in the project.
     single month almost every seller would have fewer than 10 orders and would be "New".
 - **National average of late deliveries:** it uses all the states, for the same months and category. It is
   only a comparison, in the tab Delivery: all the other numbers follow the chosen states.
-- **Minimum number of orders:** states and categories are compared only with at least 100 orders (one order
-  changes a percentage by at most 1 point), so the states with fewer than 100 deliveries are not in the
+- **Minimum number of orders:** states and categories are compared only with at least 100 orders (for the share
+  of late deliveries, one order then changes the percentage by at most 1 point), so the states with fewer than 100 deliveries are not in the
   chart of the late deliveries. Delivery classes and months need at least 30 orders. The limit for the
   classes is lower because very late orders are few: in 13 of the 20 months they are fewer than 100. With
   fewer data the app says so, instead of showing a number that is not reliable.
@@ -165,13 +168,14 @@ that is true decides the tier:
 The thresholds are set against the platform average in the analysis period
 (January 2017 – August 2018): mean review score about 4.1 per order and about 7% of late orders.
 Gold means clearly better than the average on both quality and delivery, and in the bigger half
-by sales; Silver means close to the average or better; Bronze means below the average.
+by sales; Silver means close to the average or better; Bronze means that the seller does not meet the Silver
+rules, or has no data.
 
 **Why the "New" tier.** Half of the sellers have 7 orders or fewer. With so few orders, the mean
 score and the late rate depend on one or two orders (one order with 5 stars gives a perfect score),
 so they are not a reliable evaluation. Before this tier, small sellers were classified as Silver or
-Bronze without evidence. Bronze means "poor", so it would be unfair to use it for sellers we cannot
-evaluate yet: they get their own tier, "New", and this check comes first.
+Bronze without evidence. Bronze means "does not meet the Silver rules", so it would be unfair to use it
+for sellers we cannot evaluate yet: they get their own tier, "New", and this check comes first.
 
 **Why the median is computed only on sellers with at least 10 orders.** At first the median was
 computed on all the sellers (835 BRL). The "New" sellers are many and very small, so they pulled the
@@ -184,7 +188,8 @@ Result (analysis period): New 1,771 sellers, Silver 730, Bronze 485, Gold 43.
 
 **Known limitation.** The quality thresholds are hard to meet for the biggest sellers: with hundreds
 of orders, a few late or badly reviewed orders are almost unavoidable. Only 1 of the 50 sellers with
-the highest revenue is Gold (32 are Silver, 17 Bronze). The tiers measure **service quality**, not size.
+the highest revenue is Gold (32 are Silver, 17 Bronze). The tiers combine **service quality** and size: Gold also needs sales above the median, and New means
+fewer than 10 orders.
 
 ## Known limitations of the data
 
