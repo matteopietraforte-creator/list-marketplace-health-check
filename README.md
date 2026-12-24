@@ -71,9 +71,9 @@ If you have only the code (README.md, requirements.txt, app.py and `scripts/`), 
    python scripts/sql_setup.py
    ```
    If the database already exists, the script does not change it. To build it again, delete `data/olist.db` first.
-7. Check that SQL, pandas and the app give the same numbers:
+7. Run the main SQL queries and check that SQL and pandas give the same total sales:
    ```
-   python scripts/04_sql_check.py
+   python scripts/04_sql_analysis.py
    ```
 8. Start the app:
    ```
@@ -89,7 +89,7 @@ Files with a number are steps to run in order. The other files in `scripts/` con
 | `scripts/01_cleaning.py` | Cleans the original CSV files and saves the results in `data/processed/`. |
 | `scripts/02_eda.ipynb` | Explores the data with pandas, studies the distributions and the outliers, and does the matrix operations with NumPy. |
 | `scripts/03_plots.ipynb` | Shows the main results with 10 charts and a short comment for each one, then tests the hypotheses and gives the conclusions. |
-| `scripts/04_sql_check.py` | Runs the SQL queries and checks that SQL, pandas and the app give the same numbers. |
+| `scripts/04_sql_analysis.py` | Builds the database if it does not exist, runs the main SQL queries and checks that SQL and pandas give the same total sales. |
 | `scripts/business_logic.py` | Contains the rules of the project (delivery classes, seller tiers) and creates `seller_scorecard.csv`. |
 | `scripts/chart_style.py` | Contains the style of the charts (theme, colours, sizes, titles), used by the app and by `03_plots.ipynb`. |
 | `scripts/sql_setup.py` | Creates the tables of the SQLite database and fills them with the cleaned CSV files. |

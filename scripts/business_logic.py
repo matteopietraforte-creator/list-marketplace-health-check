@@ -7,10 +7,8 @@ project (for example the Streamlit app), with
 
 It contains small functions with the business rules of the project:
 - classify_delivery: puts an order in a delivery class from its delay;
-- freight_ratio: weight of the shipping cost on the product price;
 - seller_scorecard: main numbers of every seller;
-- seller_tier and assign_tiers: New / Gold / Silver / Bronze level of every seller;
-- monthly_growth: month-over-month growth of the revenue.
+- seller_tier and assign_tiers: New / Gold / Silver / Bronze level of every seller.
 
 At the bottom of the file (under if __name__ == "__main__":) there is an
 example of use of every function. Running the file also saves the seller
@@ -70,28 +68,7 @@ def classify_delivery(delay_days):
 
 
 # ---------------------------------------------------------------------------
-# 2. Freight ratio
-# ---------------------------------------------------------------------------
-
-def freight_ratio(price, freight_value):
-    """
-    Return the shipping cost as a share of the product price.
-
-    For example price 100 and freight_value 20 give 0.2 (the shipping
-    costs 20% of the price). If the price is 0 (or a value is missing)
-    the ratio cannot be computed, because we cannot divide by zero:
-    in this case the function returns None.
-    """
-    if pd.isna(price) or pd.isna(freight_value):
-        return None
-    elif price == 0:
-        return None
-    else:
-        return freight_value / price
-
-
-# ---------------------------------------------------------------------------
-# 3. Seller scorecard
+# 2. Seller scorecard
 # ---------------------------------------------------------------------------
 
 def seller_scorecard(df):
@@ -132,7 +109,7 @@ def seller_scorecard(df):
 
 
 # ---------------------------------------------------------------------------
-# 4. Seller tier
+# 3. Seller tier
 # ---------------------------------------------------------------------------
 
 def seller_tier(revenue, avg_score, late_rate, orders, revenue_median):
@@ -177,7 +154,7 @@ def seller_tier(revenue, avg_score, late_rate, orders, revenue_median):
 
 
 # ---------------------------------------------------------------------------
-# 5. Tiers for all the sellers
+# 4. Tiers for all the sellers
 # ---------------------------------------------------------------------------
 
 def assign_tiers(scorecard):
@@ -210,35 +187,6 @@ def assign_tiers(scorecard):
 
     scorecard["tier"] = tiers
     return scorecard
-
-
-# ---------------------------------------------------------------------------
-# 6. Monthly growth
-# ---------------------------------------------------------------------------
-
-def monthly_growth(monthly_revenue):
-    """
-    Return the month-over-month growth of the revenue, in percent.
-
-    monthly_revenue is a pandas Series with one value per month, in order.
-    growth = (this month - previous month) / previous month * 100
-
-    Returns a list with one value per month. The first month has no
-    previous month, so its growth is None. If the previous month is 0 we
-    cannot divide, so the growth is None.
-    """
-    values = monthly_revenue.values
-
-    growth = [None]  # first month
-    for i in range(1, len(values)):
-        previous = values[i - 1]
-        current = values[i]
-        if previous == 0:
-            growth.append(None)
-        else:
-            growth.append((current - previous) / previous * 100)
-
-    return growth
 
 
 # ---------------------------------------------------------------------------
@@ -282,13 +230,6 @@ if __name__ == "__main__":
     for example in [-10, -7, -3, 0, 1, 7, 12, None]:
         print("delay_days =", example, "->", classify_delivery(example))
 
-    print()
-    print("2. freight_ratio")
-    print("----------------")
-    examples = [(100, 20), (50, 50), (0, 15)]
-    for price, freight_value in examples:
-        print("price =", price, "freight =", freight_value, "->", freight_ratio(price, freight_value))
-
     # Load the order lines (used by the next examples)
     lines = load_sales_lines()
 
@@ -303,14 +244,14 @@ if __name__ == "__main__":
     print(classes_table["delivery_class"].value_counts())
 
     print()
-    print("3. seller_scorecard")
+    print("2. seller_scorecard")
     print("-------------------")
     scorecard = seller_scorecard(lines)
     print("Sellers:", len(scorecard))
     print(scorecard.head())
 
     print()
-    print("4. seller_tier")
+    print("3. seller_tier")
     print("--------------")
     # In these examples the median revenue of the rated sellers is 3890 BRL
     print("revenue 5000, score 4.8, late 2%,  50 orders ->", seller_tier(5000, 4.8, 2, 50, 3890))
@@ -320,7 +261,7 @@ if __name__ == "__main__":
     print("no reviews,                        50 orders ->", seller_tier(5000, None, 0, 50, 3890))
 
     print()
-    print("5. assign_tiers")
+    print("4. assign_tiers")
     print("---------------")
     scorecard = assign_tiers(scorecard)
     rated_sellers = scorecard[scorecard["orders"] >= MIN_ORDERS]
@@ -346,13 +287,3 @@ if __name__ == "__main__":
     scorecard.to_csv(PROCESSED_DIR + "seller_scorecard.csv", index=False)
     print()
     print("Scorecard saved in:", PROCESSED_DIR + "seller_scorecard.csv")
-
-    print()
-    print("6. monthly_growth")
-    print("-----------------")
-    # The first 7 characters of a date are the year and the month, for example "2017-11"
-    lines["purchase_month"] = lines["order_purchase_timestamp"].apply(lambda d: str(d)[:7])
-    monthly_revenue = lines.groupby("purchase_month")["price"].sum()
-    monthly_table = pd.DataFrame({"revenue": monthly_revenue})
-    monthly_table["growth_percent"] = monthly_growth(monthly_revenue)
-    print(monthly_table)

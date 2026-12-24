@@ -13,8 +13,8 @@ Common rules of the queries (the same as in the pandas analysis of 02_eda.ipynb)
 
 Writing style of the queries:
 - every table gets a short alias with AS (orders AS o, order_items AS oi,
-  products AS p, customers AS c, order_reviews AS r, order_payments AS op,
-  sellers AS s, seller_scorecard AS sc), so o.order_id means the column
+  products AS p, customers AS c, order_reviews AS r, sellers AS s,
+  seller_scorecard AS sc), so o.order_id means the column
   order_id of the table orders;
 - computed columns get a name with AS (for example SUM(oi.price) AS revenue),
   which can be used again in ORDER BY;
@@ -25,7 +25,7 @@ base query and, only if a value is chosen, adds " AND ... = ?" to the SQL
 text and the value to the list of parameters.
 
 The file has two groups of functions:
-- queries a-f: totals for the whole analysis period;
+- queries a-e: totals for the whole analysis period;
 - functions of the dashboard (app.py): they read the rows that respect the
   filters chosen by the user, and the app computes the totals in pandas.
 """
@@ -253,39 +253,6 @@ def top_sellers(connection, top_n=20, min_orders=10):
 
     # Order of the columns: seller, place, then the numbers
     result = result[["seller_id", "city", "state", "tier", "revenue", "orders", "avg_review_score", "late_percent"]]
-    return result
-
-
-# ---------------------------------------------------------------------------
-# f. Share of revenue by payment method
-# ---------------------------------------------------------------------------
-
-def payment_share(connection):
-    """
-    Amount paid with each payment method and its share of the total.
-
-    Tables: order_payments (method and amount) + orders (period and status).
-    Note: payment_value is what the customer paid, so it includes the
-    shipping cost; this total is higher than the revenue of the other
-    queries (prices only).
-    The share is computed in pandas after the query: each amount divided by
-    the sum of all the amounts.
-    """
-    sql = """
-        SELECT op.payment_type,
-               COUNT(DISTINCT op.order_id) AS orders,
-               SUM(op.payment_value) AS amount_paid
-        FROM order_payments AS op
-        JOIN orders AS o ON o.order_id = op.order_id
-        WHERE o.order_purchase_timestamp >= ?
-          AND o.order_purchase_timestamp < ?
-          AND o.order_status NOT IN ('canceled', 'unavailable')
-        GROUP BY op.payment_type
-        ORDER BY amount_paid DESC
-    """
-    params = [START_DATE, END_DATE]
-    result = run_query(connection, sql, params, ["payment_type", "orders", "amount_paid"])
-    result["share_percent"] = result["amount_paid"] / result["amount_paid"].sum() * 100
     return result
 
 

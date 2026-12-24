@@ -4,7 +4,9 @@ Data cleaning.
 This script reads the raw Olist CSV files from data/raw/, cleans each
 table and saves the cleaned tables as CSV files in data/processed/.
 The geolocation file of the dataset is not used, because the analysis
-works by state (customer_state, seller_state).
+works by state (customer_state, seller_state). For the same reason the
+customers and sellers tables are saved as they are: their city names are
+not used.
 At the end it prints a cleaning report with the number of rows and the
 number of missing values before and after cleaning, for every table.
 
@@ -33,43 +35,6 @@ def load_csv(file_name):
 def save_csv(df, file_name):
     """Save a DataFrame as a CSV file in the processed data folder."""
     df.to_csv(PROCESSED_DIR + file_name, index=False)
-
-
-def clean_city_names(city_column):
-    """
-    Clean a column of city names.
-
-    1. The names are converted to lowercase, spaces at the start and at the
-       end are removed, and two or more spaces in a row become one space.
-    2. Some sellers wrote the state after the city, for example
-       "sao paulo - sp", "sao paulo/sp" or "sao paulo, sp". We keep only
-       the part before the separator, so all of them become "sao paulo".
-    3. Values that are not cities (an e-mail address, or only digits)
-       become "unknown".
-    """
-    # Step 1: lowercase and extra spaces
-    city_column = city_column.str.lower()
-    city_column = city_column.str.strip()
-    city_column = city_column.str.replace(r"\s+", " ", regex=True)
-
-    # Step 2: remove the state written after the city.
-    # split() cuts the text into a list of pieces at the separator,
-    # and .str[0] keeps only the first piece (the city).
-    # We do not split on "-" without spaces, because many real city names
-    # contain it (for example "ji-parana" or "mogi-mirim").
-    separators = ["/", "\\", ",", " - "]
-    for separator in separators:
-        city_column = city_column.str.split(separator, regex=False).str[0]
-    city_column = city_column.str.strip()
-
-    # Step 3: values that are not city names become "unknown".
-    # We check for "only digits" and not for "any digit", because there is
-    # a real place with a number in its name ("quilometro 14 do mutum").
-    is_email = city_column.str.contains("@", regex=False)
-    is_only_digits = city_column.str.isdigit()
-    city_column.loc[is_email | is_only_digits] = "unknown"
-
-    return city_column
 
 
 def add_to_report(report, table_name, df_before, df_after):
@@ -254,20 +219,6 @@ def clean_products(products, translation):
     return products
 
 
-def clean_customers(customers):
-    """Clean the customers table: the city names are cleaned."""
-    customers = customers.copy()
-    customers["customer_city"] = clean_city_names(customers["customer_city"])
-    return customers
-
-
-def clean_sellers(sellers):
-    """Clean the sellers table: the city names are cleaned."""
-    sellers = sellers.copy()
-    sellers["seller_city"] = clean_city_names(sellers["seller_city"])
-    return sellers
-
-
 # ---------------------------------------------------------------------------
 # Sanity checks on the cleaned tables
 # ---------------------------------------------------------------------------
@@ -346,8 +297,6 @@ def main():
     order_payments_clean = clean_order_payments(order_payments)
     order_reviews_clean = clean_order_reviews(order_reviews)
     products_clean = clean_products(products, translation)
-    customers_clean = clean_customers(customers)
-    sellers_clean = clean_sellers(sellers)
 
     # Check the cleaned tables (this can also fix some values in orders)
     orders_clean = sanity_checks(
@@ -355,7 +304,7 @@ def main():
         order_items_clean,
         order_reviews_clean,
         products_clean,
-        sellers_clean,
+        sellers,
     )
 
     # Save the cleaned tables
@@ -364,8 +313,10 @@ def main():
     save_csv(order_payments_clean, "order_payments.csv")
     save_csv(order_reviews_clean, "order_reviews.csv")
     save_csv(products_clean, "products.csv")
-    save_csv(customers_clean, "customers.csv")
-    save_csv(sellers_clean, "sellers.csv")
+
+    # Customers and sellers are saved as they are (the analysis uses only their state)
+    save_csv(customers, "customers.csv")
+    save_csv(sellers, "sellers.csv")
 
     # Build and print the cleaning report
     add_to_report(report, "orders", orders, orders_clean)
@@ -373,8 +324,8 @@ def main():
     add_to_report(report, "order_payments", order_payments, order_payments_clean)
     add_to_report(report, "order_reviews", order_reviews, order_reviews_clean)
     add_to_report(report, "products", products, products_clean)
-    add_to_report(report, "customers", customers, customers_clean)
-    add_to_report(report, "sellers", sellers, sellers_clean)
+    add_to_report(report, "customers", customers, customers)
+    add_to_report(report, "sellers", sellers, sellers)
 
     report = pd.DataFrame(report)
     print()

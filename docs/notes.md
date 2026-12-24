@@ -22,8 +22,8 @@ Notes on the choices made in the project.
 3. `python scripts/business_logic.py` – seller scorecard and tiers → `seller_scorecard.csv`
 4. `scripts/03_plots.ipynb` – the 10 charts of the project and the conclusions (Run All). It reads only the CSV files, not the
    database, and needs `seller_scorecard.csv`, so it must be run after `business_logic.py`
-5. `python scripts/04_sql_check.py` – builds `data/olist.db` and checks SQL against pandas, and the
-   functions of the dashboard against the queries and the notebooks
+5. `python scripts/04_sql_analysis.py` – builds `data/olist.db` if it does not exist, prints the results of
+   the main SQL queries and checks that SQL and pandas give the same total sales
 6. `streamlit run app.py` – the dashboard
 
 ## Distributions and outliers (`02_eda.ipynb`, Section 8)
@@ -76,8 +76,7 @@ Notes on the choices made in the project.
   saved together at the end (`commit`), so an interrupted build leaves empty tables, never half-filled
   ones, and the next run completes it. After changing the
   CSV files (for example after running `01_cleaning.py` or `business_logic.py` again), **delete
-  `data/olist.db`** and run `04_sql_check.py` again; the SQL–pandas comparisons show "DIFFERENT" if
-  the database is older than the CSV files.
+  `data/olist.db`** and run `04_sql_analysis.py` again; otherwise the queries read the old data.
 - Queries join **at most 3 tables**. Every table has a short alias (`orders AS o`, `order_items AS oi`, ...)
   and the computed columns have a name with `AS` (`SUM(oi.price) AS revenue`), used again in `ORDER BY`.
   Sales exclude `NOT IN ('canceled', 'unavailable')`. In `sales_by_month` the month is computed in SQL with
@@ -109,8 +108,8 @@ Notes on the choices made in the project.
 - **Colours:** blue = main data or chosen category, red = problem (states above the national average of
   late deliveries), grey = the other bars, for comparison. The boxplot uses a light blue, so that the line
   of the median is visible.
-- The queries a–f have a fixed period, so the app does not use them: `04_sql_check.py` uses them to check
-  that the app gives the same numbers when there are no filters.
+- The queries a–e have a fixed period, so the app does not use them: `04_sql_analysis.py` prints their
+  results.
 - **Tab Conclusions:** the outcome of the hypotheses, the recommendations and the limitations, written as
   text with the numbers of `03_plots.ipynb` for the whole period: it does not change with the filters, so the
   outcomes are the same as in the notebook and in the README.
@@ -188,19 +187,10 @@ the highest revenue is Gold (32 are Silver, 17 Bronze). The tiers measure **serv
 
 ### City names
 
-The city names of customers and sellers were cleaned in `scripts/01_cleaning.py`:
-lowercase, extra spaces removed, the state written after the city removed
-(for example `sao paulo - sp`, `sao paulo/sp`, `sao paulo, sp` → `sao paulo`),
-and values that are not cities (an e-mail address or only digits) replaced with `unknown`.
+The city names of customers and sellers are saved as in the original files. Some seller city
+names are not clean: for example `sao paulo / sao paulo`, `cariacica / es` (with the state) or
+`04482255` (only digits).
 
-Some seller city names are still not perfect:
-
-- `sp` (from `sp / sp`) and `sbc` (from `sbc/sp`) are abbreviations, not city names;
-- `andira-pr` keeps the state, because we do not split on `-` without spaces
-  (many real city names contain it, for example `ji-parana` or `xangri-la`);
-- `são paulo` (with the accent) and `sao paulo` are still two different values;
-- `santa barbara d´oeste` and `santa barbara d'oeste` use two different apostrophes.
-
-**Decision:** these values are left as they are, because the geographic analyses
-of the project are done by **state** (`customer_state`, `seller_state`), not by city.
-The state columns are clean and complete, so these city names do not affect the results.
+**Decision:** these values are not cleaned, because the geographic analyses of the project are
+done by **state** (`customer_state`, `seller_state`), not by city. The state columns are clean and
+complete, so the city names do not affect the results.
