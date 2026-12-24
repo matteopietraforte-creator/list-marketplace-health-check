@@ -57,9 +57,8 @@ MIN_ORDERS = 100   # to compare states or categories
 MIN_REVIEWS = 30   # for each delivery class, or for each month
 
 # Number of bars and of rows
-TOP_CATEGORIES = 8
 TOP_STATES = 9
-TOP_SELLERS = 10
+TOP_SELLERS = 10   # for the answer of H4; the table uses the slider
 
 NO_DATA = "No data for these filters."
 
@@ -356,8 +355,8 @@ def panel_overview(delivered, sales):
         st.markdown("The last days of August 2018 are only partly recorded in the data.")
 
 
-def panel_sales(sales, sales_all_categories, category):
-    """Tab: sales by category and by customer state."""
+def panel_sales(sales, sales_all_categories, category, top_categories):
+    """Tab: sales by category (top_categories bars) and by customer state."""
     st.subheader("What sells the most, and where?")
     if len(sales_all_categories) == 0:
         st.write(NO_DATA)
@@ -366,7 +365,7 @@ def panel_sales(sales, sales_all_categories, category):
 
     # Categories: the chosen one (or the first) is blue, the others are grey
     category_sales = sales_all_categories.groupby("category")["price"].sum()
-    category_sales = category_sales.sort_values(ascending=False).head(TOP_CATEGORIES)
+    category_sales = category_sales.sort_values(ascending=False).head(top_categories)
 
     highlighted = category
     if category is None:
@@ -389,7 +388,7 @@ def panel_sales(sales, sales_all_categories, category):
         if category in list(category_sales.index):
             st.markdown("Blue: the chosen category. The other categories are shown for comparison.")
         else:
-            st.markdown(f"**{category}** is not in the top {TOP_CATEGORIES}, so no bar is blue.")
+            st.markdown(f"**{category}** is not in the top {top_categories}, so no bar is blue.")
 
     # States: the first ones, then the sum of all the others
     state_sales = sales.groupby("state")["price"].sum()
@@ -459,8 +458,8 @@ def panel_delivery(delivered, national_late, category):
         st.write(f"The chart by month needs at least two months, with {MIN_REVIEWS} deliveries in each one.")
 
 
-def panel_sellers(sales, sellers):
-    """Tab: sellers by tier and table of the sellers with the highest sales."""
+def panel_sellers(sales, sellers, top_sellers):
+    """Tab: sellers by tier and table of the top_sellers sellers with the highest sales."""
     st.subheader("Are the big sellers also the good ones?")
     st.markdown(f"*Hypothesis H4: {HYPOTHESES['H4']}*")
     if len(sales) == 0:
@@ -490,7 +489,9 @@ def panel_sellers(sales, sellers):
         "Tiers are computed on the whole period."
     )
 
-    tier_choice = st.selectbox(f"Top {TOP_SELLERS} sellers by sales: choose a tier", ["All"] + TIERS)
+    # The label does not contain the number: if it changed, the slider would reset the chosen tier
+    st.markdown(f"Table: the top {top_sellers} sellers by sales.")
+    tier_choice = st.selectbox("Choose a tier", ["All"] + TIERS)
     table = scorecard
     if tier_choice != "All":
         table = table[table["tier"] == tier_choice]
@@ -498,7 +499,7 @@ def panel_sellers(sales, sellers):
         st.write(NO_DATA)
         return
 
-    table = table.sort_values("revenue", ascending=False).head(TOP_SELLERS)
+    table = table.sort_values("revenue", ascending=False).head(top_sellers)
     table = table[["seller_id", "tier", "revenue", "orders", "avg_review_score", "late_percent"]]
     # 8 characters are enough: they are different for every seller
     table["seller_id"] = table["seller_id"].apply(lambda s: s[:8])
@@ -583,6 +584,8 @@ def main():
         help="Leave empty to include all the states.",
     )
     category_choice = st.sidebar.selectbox("Product category", ["All"] + load_categories(connection))
+    top_categories = st.sidebar.slider("Categories in the chart", min_value=3, max_value=10, value=8)
+    top_sellers = st.sidebar.slider("Sellers in the table", min_value=5, max_value=30, value=10)
 
     # The months are text like "2017-11", so they can be compared
     if first_month > last_month:
@@ -629,13 +632,13 @@ def main():
         panel_overview(delivered, sales)
 
     with tab_sales:
-        panel_sales(sales, sales_all_categories, category)
+        panel_sales(sales, sales_all_categories, category, top_categories)
 
     with tab_delivery:
         panel_delivery(delivered, national_late, category)
 
     with tab_sellers:
-        panel_sellers(sales, sellers)
+        panel_sellers(sales, sellers, top_sellers)
 
     with tab_conclusions:
         panel_conclusions()

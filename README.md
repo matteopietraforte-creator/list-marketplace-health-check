@@ -112,7 +112,7 @@ streamlit run app.py
 
 The app opens in the browser. At the first start it builds the database from the cleaned files in `data/processed/`, if it does not exist yet. These files are in the GitHub repository; if you have only the code, do steps 2 and 4 first to create them.
 
-The filters in the sidebar are the months, the customer states and the product category. The app has five tabs: Overview, Sales, Delivery, Sellers and Conclusions. The first four start with a question and its answer, which changes with the filters; Overview, Delivery and Sellers also show the hypothesis they are about (H1, H2 and H4). The tab Conclusions shows the outcome of the four hypotheses, the recommendations and the limitations, for the whole period: it does not change with the filters.
+The filters in the sidebar are the months, the customer states and the product category; two sliders choose the number of categories in the sales chart (3 to 10, default 8) and of sellers in the table (5 to 30, default 10). The app has five tabs: Overview, Sales, Delivery, Sellers and Conclusions. The first four start with a question and its answer, which changes with the filters; Overview, Delivery and Sellers also show the hypothesis they are about (H1, H2 and H4). The tab Conclusions shows the outcome of the four hypotheses, the recommendations and the limitations, for the whole period: it does not change with the filters.
 
 ## e) Conclusions and limitations
 

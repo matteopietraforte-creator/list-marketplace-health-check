@@ -124,6 +124,9 @@ Notes on the choices made in the project.
   - if a category is chosen, deliveries and scores are about the orders with at least one product of
     that category;
   - the chart of the top categories does not follow the category filter (it would have only one bar);
+  - two sliders choose the number of bars of that chart (default 8) and of rows of the seller table
+    (default 10). The answer at the top of the tab Sellers always uses the top 10 sellers, as in H4. The
+    label of the tier menu does not contain the number, otherwise moving the slider would reset the tier;
   - the tier of a seller is computed on the whole period and does not change with the filters: in a
     single month almost every seller would have fewer than 10 orders and would be "New".
 - **National average of late deliveries:** it uses all the states, for the same months and category. It is
