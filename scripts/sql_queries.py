@@ -1,33 +1,16 @@
 """
 SQL queries.
 
-One function for each query. Every function receives an open connection
-to the SQLite database (see sql_setup.py), runs the query with parameters
-(?), reads the result with fetchall and returns a pandas DataFrame.
+Every function runs a query with parameters (?) on an open connection and
+returns a DataFrame. Common rules: orders of January 2017 - August 2018,
+sales without canceled and unavailable orders, revenue = sum of the prices
+(no freight), at most 3 tables in one query. Every table has a short alias
+(orders AS o, order_items AS oi, ...).
 
-Common rules of the queries (the same as in the pandas analysis of 02_eda.ipynb):
-- only orders purchased in the analysis period, January 2017 - August 2018;
-- for sales, canceled and unavailable orders are not counted;
-- revenue = sum of the product prices (price), without the shipping cost;
-- at most 3 tables in one query.
-
-Writing style of the queries:
-- every table gets a short alias with AS (orders AS o, order_items AS oi,
-  products AS p, customers AS c, order_reviews AS r, sellers AS s,
-  seller_scorecard AS sc), so o.order_id means the column
-  order_id of the table orders;
-- computed columns get a name with AS (for example SUM(oi.price) AS revenue),
-  which can be used again in ORDER BY;
-- the sales exclude two statuses with NOT IN ('canceled', 'unavailable').
-
-Optional filters (for example the state): the function starts from the
-base query and, only if a value is chosen, adds " AND ... = ?" to the SQL
-text and the value to the list of parameters.
-
-The file has two groups of functions:
-- queries a-e: totals for the whole analysis period;
-- functions of the dashboard (app.py): they read the rows that respect the
-  filters chosen by the user, and the app computes the totals in pandas.
+Two groups of functions:
+- queries a-e: totals for the whole period (printed by 04_sql_analysis.py);
+- functions of the dashboard: they read the rows of the chosen filters, and
+  app.py computes the totals in pandas.
 """
 
 import sqlite3
@@ -35,25 +18,19 @@ import sqlite3
 import pandas as pd
 
 
-# Analysis period (the end date is excluded). Dates are stored as text
-# "YYYY-MM-DD HH:MM:SS", so comparing them as text works like comparing dates.
+# Analysis period (end date excluded). Dates are text "YYYY-MM-DD HH:MM:SS",
+# so comparing them as text works like comparing dates.
 START_DATE = "2017-01-01"
 END_DATE = "2018-09-01"
 
 
 def open_connection(db_path):
     """Open a connection to the database."""
-    connection = sqlite3.connect(db_path)
-    return connection
+    return sqlite3.connect(db_path)
 
 
 def run_query(connection, sql, params, columns):
-    """
-    Run a query and return the result as a DataFrame.
-
-    fetchall() returns a list of rows (one tuple per row); the column names
-    are given by us, in the same order as in the SELECT.
-    """
+    """Run a query; each ? is replaced by the next value of params (never pasted into the text)."""
     cursor = connection.cursor()
     cursor.execute(sql, params)
     rows = cursor.fetchall()
@@ -65,15 +42,7 @@ def run_query(connection, sql, params, columns):
 # ---------------------------------------------------------------------------
 
 def sales_by_category(connection, top_n=10):
-    """
-    Revenue and number of orders for each product category (top N by revenue).
-
-    Tables: order_items (price of each product sold) + products (category)
-    + orders (purchase date and status, for the period and the canceled
-    orders). COUNT(DISTINCT ...) counts every order once, also when it has
-    more products of the same category.
-    The rows are sorted by revenue and LIMIT keeps only the first top_n.
-    """
+    """Revenue and orders of the top_n categories (COUNT(DISTINCT) counts each order once)."""
     sql = """
         SELECT p.product_category_name_english,
                SUM(oi.price) AS revenue,
@@ -97,12 +66,7 @@ def sales_by_category(connection, top_n=10):
 # ---------------------------------------------------------------------------
 
 def sales_by_state(connection):
-    """
-    Revenue and number of orders for each customer state.
-
-    Tables: orders (period and status) + order_items (prices)
-    + customers (state of the customer).
-    """
+    """Revenue and orders for each customer state."""
     sql = """
         SELECT c.customer_state,
                SUM(oi.price) AS revenue,
@@ -125,16 +89,7 @@ def sales_by_state(connection):
 # ---------------------------------------------------------------------------
 
 def sales_by_month(connection, state=None):
-    """
-    Revenue and number of orders for each month of purchase.
-
-    Tables: orders (date, period, status) + order_items (prices)
-    + customers (state, for the optional filter).
-    strftime('%Y-%m', date) gives the year and the month of a date (for
-    example "2017-11"), so GROUP BY month makes one row per month.
-    The optional filter on the state goes in WHERE, so it is added before
-    GROUP BY.
-    """
+    """Revenue and orders for each month; strftime('%Y-%m', date) gives for example "2017-11"."""
     sql = """
         SELECT strftime('%Y-%m', o.order_purchase_timestamp) AS month,
                SUM(oi.price) AS revenue,
@@ -148,7 +103,7 @@ def sales_by_month(connection, state=None):
     """
     params = [START_DATE, END_DATE]
 
-    # Optional filter: added only if a state is chosen
+    # The optional filter goes in WHERE, so it is added before GROUP BY
     if state is not None:
         sql = sql + " AND c.customer_state = ?"
         params.append(state)
@@ -163,17 +118,10 @@ def sales_by_month(connection, state=None):
 
 def satisfaction_by_state(connection):
     """
-    Mean review score and % of late orders for each customer state.
+    % of late orders and mean review score for each state (two queries merged in pandas).
 
-    Two queries, merged in pandas:
-
-    1. Late orders - tables: orders + customers. Every order is one row, so
-       every order counts once. is_late is 1 (late), 0 (on time) or NULL
-       (not delivered): AVG ignores NULL, so AVG(is_late) is the share of
-       late orders among the delivered ones, and * 100 gives a percentage.
-
-    2. Review score - tables: orders + customers + order_reviews. Every
-       review counts once (an order with two reviews counts twice).
+    AVG ignores NULL, so AVG(is_late) is the share of late orders among the
+    delivered ones. In the score query an order with two reviews counts twice.
     """
     late_sql = """
         SELECT c.customer_state,
@@ -212,17 +160,10 @@ def satisfaction_by_state(connection):
 
 def top_sellers(connection, top_n=20, min_orders=10):
     """
-    Sellers with the highest revenue, with their tier from the scorecard.
+    The top_n sellers by revenue with at least min_orders orders, with their tier.
 
-    Tables: order_items (products sold) + orders (period and status)
-    + seller_scorecard (tier, mean score and late rate from business_logic.py).
-    GROUP BY computes revenue and number of orders of each seller.
-    HAVING keeps only the groups (sellers) with at least min_orders orders:
-    WHERE filters the rows before GROUP BY, HAVING filters the groups after
-    it. Then the sellers are sorted by revenue and LIMIT keeps the first
-    top_n. City and state of each seller are added in pandas with pd.merge,
-    from the sellers table read from the database (a fourth table in the
-    SQL query would be too many).
+    WHERE filters the rows before GROUP BY, HAVING filters the groups (sellers)
+    after it. City and state are added with pd.merge (a fourth table would be too many).
     """
     sql = """
         SELECT oi.seller_id,
@@ -246,12 +187,10 @@ def top_sellers(connection, top_n=20, min_orders=10):
     columns = ["seller_id", "tier", "revenue", "orders", "avg_review_score", "late_percent"]
     result = run_query(connection, sql, params, columns)
 
-    # City and state of the sellers, from the sellers table of the database
     sellers_sql = "SELECT seller_id, seller_city, seller_state FROM sellers"
     sellers = run_query(connection, sellers_sql, [], ["seller_id", "city", "state"])
     result = pd.merge(result, sellers, on="seller_id", how="left")
 
-    # Order of the columns: seller, place, then the numbers
     result = result[["seller_id", "city", "state", "tier", "revenue", "orders", "avg_review_score", "late_percent"]]
     return result
 
@@ -259,11 +198,9 @@ def top_sellers(connection, top_n=20, min_orders=10):
 # ---------------------------------------------------------------------------
 # Functions of the dashboard (app.py)
 # ---------------------------------------------------------------------------
-# The filters on the period and on the category are in SQL, with ?.
-# The filter on the states is in pandas (filter_states in app.py): sales by
-# state AND category need four tables (orders, order_items, products,
-# customers), and we use at most 3 tables in one query. Reading all the
-# states also gives the national average, used as a comparison in the app.
+# Period and category are filtered in SQL. The states are filtered in pandas
+# (filter_states in app.py): state and category together would need 4 tables,
+# and all the states are needed anyway for the national average.
 
 def load_states(connection):
     """List of the customer states, for the filter of the app."""
@@ -290,11 +227,7 @@ def load_categories(connection):
 
 
 def load_orders(connection, start_date, end_date):
-    """
-    Orders purchased in a period (end_date is excluded), one row per order.
-
-    Tables: orders + customers (state of the customer).
-    """
+    """Orders of a period (end_date excluded) with the customer state, one row per order."""
     sql = """
         SELECT o.order_id,
                o.order_status,
@@ -313,12 +246,7 @@ def load_orders(connection, start_date, end_date):
 
 
 def load_lines(connection, start_date, end_date, category=None):
-    """
-    Order lines of a period, one row per product sold.
-
-    Tables: order_items + orders (purchase date) + products (category).
-    The filter on the category is added only if a category is chosen.
-    """
+    """Order lines of a period (one row per product sold), only of one category if chosen."""
     sql = """
         SELECT oi.order_id,
                oi.seller_id,
@@ -340,11 +268,7 @@ def load_lines(connection, start_date, end_date, category=None):
 
 
 def load_order_scores(connection, start_date, end_date):
-    """
-    Review score of each order of a period: the mean of its reviews.
-
-    Tables: order_reviews + orders (purchase date).
-    """
+    """One review score per order: the mean of its reviews."""
     sql = """
         SELECT r.order_id,
                AVG(r.review_score) AS review_score
@@ -359,12 +283,7 @@ def load_order_scores(connection, start_date, end_date):
 
 
 def load_sellers(connection):
-    """
-    Tier, city and state of each seller.
-
-    Tables: seller_scorecard (tier, computed on the whole analysis period)
-    + sellers (city and state).
-    """
+    """Tier (computed on the whole period), city and state of each seller."""
     sql = """
         SELECT sc.seller_id,
                sc.tier,
@@ -378,14 +297,11 @@ def load_sellers(connection):
 
 def load_selection(connection, start_date, end_date, category):
     """
-    Data of a period and a category, for all the states. Returns two DataFrames:
+    Data of a period and a category (None = all), for all the states.
 
-    - orders: one row per order, with its review score (all the statuses);
-    - sales: one row per product sold, with the data of its order, without
-      canceled and unavailable orders.
-
-    category is None for all the categories. If a category is chosen, orders
-    has only the orders with at least one product of that category.
+    Returns orders (one row per order, with its score; with a category, only the
+    orders with a product of it) and sales (one row per product sold, no canceled
+    or unavailable orders).
     """
     orders = load_orders(connection, start_date, end_date)
     scores = load_order_scores(connection, start_date, end_date)

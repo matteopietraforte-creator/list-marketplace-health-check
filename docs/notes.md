@@ -20,7 +20,7 @@ Notes on the choices made in the project.
 1. `python scripts/01_cleaning.py` – raw CSV files → cleaned CSV files
 2. `scripts/02_eda.ipynb` – exploratory analysis and matrix operations (Run All)
 3. `python scripts/business_logic.py` – seller scorecard and tiers → `seller_scorecard.csv`
-4. `scripts/03_plots.ipynb` – the 10 charts of the project and the conclusions (Run All). It reads only the CSV files, not the
+4. `scripts/03_plots.ipynb` – the 9 charts of the project and the conclusions (Run All). It reads only the CSV files, not the
    database, and needs `seller_scorecard.csv`, so it must be run after `business_logic.py`
 5. `python scripts/04_sql_analysis.py` – builds `data/olist.db` if it does not exist, prints the results of
    the main SQL queries and checks that SQL and pandas give the same total sales
@@ -36,7 +36,7 @@ Notes on the choices made in the project.
   deviation is used for z, the skewness and the kurtosis.
 - The three variables are skewed to the right with heavy tails. The IQR rule finds more outliers than
   |z| > 3, because the tail makes the standard deviation large. For `delivery_days`, |z| > 3 means more than
-  40.7 days: these are the 1,594 long deliveries (more than 40 days) not shown in chart 4.
+  40.7 days: these are the 1,594 long deliveries (more than 40 days) not shown in chart 3.
 - **Decision:** the outliers are kept, because they are real values (expensive or heavy products, long
   deliveries), not errors; removing the long deliveries would remove the orders that matter most for the
   review score. Medians are reported next to means.
@@ -46,31 +46,31 @@ Notes on the choices made in the project.
 - Four hypotheses, each measured with one number. The thresholds are practical limits chosen for this
   project, not statistical tests:
   - H1, late orders have lower scores: mean score of on-time minus late orders (`is_late`); supported from
-    1 point, partly from 0.3. The comparison early / more than 7 days late (4.31 against 1.70) is a detail;
+    1 point. The comparison early / more than 7 days late (4.31 against 1.70) is a detail;
   - H2, the share of late deliveries changes a lot between states: highest minus lowest share, only states
-    with at least 100 deliveries (24 states); supported from 10 points, partly from 5;
+    with at least 100 deliveries (24 states); supported from 10 points;
   - H3, the price is not related to the score: `np.corrcoef` between the price of a delivered order (sum of
     its lines) and its score, one row per order because the review is given to the order; supported if |r|
-    is below 0.1, partly up to 0.3;
+    is below 0.1;
   - H4, sellers with higher sales do not have better scores: `np.corrcoef` between sales and mean score of
-    the sellers with at least 10 orders; supported if r is below 0.1, partly up to 0.3. The number of Gold
+    the sellers with at least 10 orders; supported if r is below 0.1. The number of Gold
     sellers among the top 10 is only a description, because Gold sellers are few (43 of 1,258).
+- Below the threshold the outcome is "not supported": there are only two outcomes.
 - The outcomes are computed in the notebook (`outcome_at_least`, `outcome_below`) and written as text in
   the README and in the tab Conclusions of the app: if the data change, the text must be checked again.
-- Chart 9 uses a random sample of 2,000 order lines (`np.random.seed(42)` and `.sample`) and transparent
-  points (`alpha`), because 109,880 points would cover each other. Chart 10 uses `common_norm=False`, so
+- Chart 8 uses a random sample of 2,000 order lines (`np.random.seed(42)` and `.sample`) and transparent
+  points (`alpha`), because 109,880 points would cover each other. Chart 9 uses `common_norm=False`, so
   each group has its own density curve: the late orders are only 6.8% and their curve would be almost flat.
 
 ## SQLite database (`scripts/sql_setup.py`, `scripts/sql_queries.py`)
 
-- 8 tables with `PRIMARY KEY` and `FOREIGN KEY`. The foreign keys declare the links between the
+- 7 tables with `PRIMARY KEY` and `FOREIGN KEY`. The foreign keys declare the links between the
   tables; `build_database` turns on their check with `PRAGMA foreign_keys = ON`, so SQLite refuses a row
-  that points to a missing key. The keys are also checked in pandas by `sanity_checks()` in
-  `01_cleaning.py` (every `order_id`, `product_id` and `seller_id` of `order_items` exists in its main table).
-- `order_items`, `order_payments` and `order_reviews` have no column that is unique by itself, so they
+  that points to a missing key.
+- `order_items` and `order_reviews` have no column that is unique by itself, so they
   have an extra `id INTEGER PRIMARY KEY`, with the numbers 1 to n created in pandas before the insert.
-- The `geolocation` file of the dataset is not used, because the analysis works by state (`customer_state`,
-  `seller_state`).
+- The `order_payments` and `geolocation` files of the dataset are not used: the analysis does not need the
+  payments and works by state (`customer_state`, `seller_state`).
 - **Rebuilding the database:** `build_database` creates the tables that do not exist yet, then counts
   the rows: if there are some, nothing is done; if the tables are empty, it fills them. All the rows are
   saved together at the end (`commit`), so an interrupted build leaves empty tables, never half-filled
@@ -142,7 +142,7 @@ Notes on the choices made in the project.
   late deliveries), grey = the other bars, for comparison. The four delivery classes go from blue (early)
   to red (very late).
 - **Sizes:** (12, 4) for a chart on the full width and (6, 4) for a chart on half of it, so the text has the
-  same size in both. The two heatmaps of the notebook are bigger because they have many cells.
+  same size in both. The heatmap of the correlation matrix is bigger because it has many cells.
 - `.streamlit/config.toml` sets the blue as main colour of the app. Streamlit uses red, which in our charts
   means "problem".
 

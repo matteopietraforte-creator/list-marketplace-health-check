@@ -1,13 +1,9 @@
 """
 SQLite database.
 
-This module builds the SQLite database data/olist.db from the cleaned CSV
-files in data/processed/. The main function is build_database(db_path).
-
-If the database already has data, the function says so and stops. If the
-tables are missing or empty, it creates and fills them. To build the
-database again from the CSV files, delete the file data/olist.db and run
-this script.
+Builds data/olist.db from the cleaned CSV files in data/processed/. If the
+database already has data, nothing is done: to build it again, delete
+data/olist.db and run this script.
 
 Run it from the project folder with:
     python scripts/sql_setup.py
@@ -18,7 +14,6 @@ import sqlite3
 import pandas as pd
 
 
-# Paths (the script is run from the project folder)
 PROCESSED_DIR = "data/processed/"
 DB_PATH = "data/olist.db"
 
@@ -26,23 +21,11 @@ DB_PATH = "data/olist.db"
 # ---------------------------------------------------------------------------
 # CREATE TABLE statements
 # ---------------------------------------------------------------------------
-# SQLite types used: TEXT (strings and dates), INTEGER, REAL (decimal numbers).
-# SQLite has no date type: dates are stored as text in the format
-# "YYYY-MM-DD HH:MM:SS", which can be compared and sorted like dates.
-#
-# FOREIGN KEY ... REFERENCES ... declares the links between the tables
-# (build_database turns on their check with PRAGMA foreign_keys = ON)
-# (for example every order belongs to a customer). The tables are created
-# in the order of these links: first the "parent" tables (customers,
-# sellers, products), then the tables that refer to them.
-# The keys were already checked in pandas: sanity_checks() in
-# 01_cleaning.py verifies that every order_id, product_id and seller_id
-# of order_items exists in its main table.
-#
-# order_items, order_payments and order_reviews have no column that is
-# unique by itself (for example one order has many items), so they get an
-# extra column "id" as PRIMARY KEY. The numbers 1, 2, 3, ... are created
-# in pandas before the insert (see load_table).
+# Dates are stored as text "YYYY-MM-DD HH:MM:SS", which sorts like a date.
+# FOREIGN KEY declares the links between the tables (every order belongs to
+# a customer...), so the "parent" tables are created first.
+# order_items and order_reviews have no unique column, so they get an extra
+# "id" column as PRIMARY KEY (numbers created in load_table).
 
 CREATE_STATEMENTS = {
     "customers": """
@@ -106,17 +89,6 @@ CREATE_STATEMENTS = {
             FOREIGN KEY (seller_id)  REFERENCES sellers (seller_id)
         )
     """,
-    "order_payments": """
-        CREATE TABLE order_payments (
-            id                   INTEGER PRIMARY KEY,
-            order_id             TEXT,
-            payment_sequential   INTEGER,  -- 1, 2, 3... when an order is paid in more ways
-            payment_type         TEXT,
-            payment_installments INTEGER,
-            payment_value        REAL,
-            FOREIGN KEY (order_id) REFERENCES orders (order_id)
-        )
-    """,
     "order_reviews": """
         CREATE TABLE order_reviews (
             id                      INTEGER PRIMARY KEY,
@@ -143,8 +115,7 @@ CREATE_STATEMENTS = {
     """,
 }
 
-# Tables with the extra "id" column (numbers created in load_table)
-TABLES_WITH_ID = ["order_items", "order_payments", "order_reviews"]
+TABLES_WITH_ID = ["order_items", "order_reviews"]
 
 # Which CSV file fills each table (same order as CREATE_STATEMENTS)
 CSV_FILES = {
@@ -153,7 +124,6 @@ CSV_FILES = {
     "products": "products.csv",
     "orders": "orders.csv",
     "order_items": "order_items.csv",
-    "order_payments": "order_payments.csv",
     "order_reviews": "order_reviews.csv",
     "seller_scorecard": "seller_scorecard.csv",
 }
@@ -167,40 +137,27 @@ def load_table(cursor, table_name, csv_file):
     """Read one CSV file and insert all its rows into a table with executemany."""
     df = pd.read_csv(PROCESSED_DIR + csv_file)
 
-    # For the tables without a unique column, create the "id" column:
-    # the numbers from 1 to the number of rows (range stops before the end,
-    # so we write len(df) + 1)
+    # id = 1, 2, ..., number of rows (range stops before its end, so len(df) + 1)
     if table_name in TABLES_WITH_ID:
         df["id"] = range(1, len(df) + 1)
 
-    # Build the INSERT statement from the column names of the CSV file,
-    # with one ? for each column, for example:
-    # INSERT INTO sellers (seller_id, seller_city) VALUES (?, ?)
-    # Table and column names cannot be passed with ?, only values can;
-    # here they come from our own files, not from the user.
+    # One ? for each column, for example INSERT INTO sellers (seller_id, seller_city) VALUES (?, ?).
+    # Only values can be passed with ?: table and column names come from our own files.
     columns = list(df.columns)
     column_list = ", ".join(columns)
     placeholders = ", ".join(["?"] * len(columns))
     sql = "INSERT INTO " + table_name + " (" + column_list + ") VALUES (" + placeholders + ")"
 
-    # df.values is the table as a NumPy array (one row per row of the CSV).
-    # executemany runs the same INSERT once for every row.
-    # Missing values (NaN) are saved as NULL by SQLite.
+    # executemany runs the INSERT once for every row; missing values become NULL
     cursor.executemany(sql, df.values)
 
 
 def build_database(db_path=DB_PATH):
     """
-    Create the SQLite database from the cleaned CSV files.
+    Create and fill the tables, only if seller_scorecard is still empty.
 
-    sqlite3.connect creates the file if it does not exist. If a table
-    already exists, CREATE TABLE fails and we keep the existing table.
-    Then we count the rows: if there are some, the database is already
-    built and the function stops; if there are none, the tables are filled.
-
-    All the rows are saved together by commit() at the end. If the program
-    is interrupted before, no row is saved: the tables stay empty and the
-    next run fills them. So one table is enough for the check.
+    All the rows are saved together by commit() at the end, so an interrupted
+    run leaves empty tables and the next run fills them.
     """
     connection = sqlite3.connect(db_path)
     cursor = connection.cursor()
@@ -216,7 +173,7 @@ def build_database(db_path=DB_PATH):
             pass  # the table already exists: keep it
 
     cursor.execute("SELECT COUNT(*) FROM seller_scorecard")
-    rows = cursor.fetchall()  # a list with one row: [(count,)]
+    rows = cursor.fetchall()  # one row: [(count,)]
     if rows[0][0] > 0:
         print("The database", db_path, "already has data: nothing to do.")
         print("To build it again from the CSV files, delete the file and run this again.")
@@ -226,13 +183,12 @@ def build_database(db_path=DB_PATH):
     for table_name in CSV_FILES:
         load_table(cursor, table_name, CSV_FILES[table_name])
 
-    # Save the changes in the file
     connection.commit()
 
     print("Rows per table:")
     for table_name in CREATE_STATEMENTS:
         cursor.execute("SELECT COUNT(*) FROM " + table_name)
-        rows = cursor.fetchall()  # a list with one row: [(count,)]
+        rows = cursor.fetchall()
         print("  ", table_name, rows[0][0])
 
     connection.close()

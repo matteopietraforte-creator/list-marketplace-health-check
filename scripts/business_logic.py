@@ -1,18 +1,8 @@
 """
-Business logic functions.
+Business rules of the project: delivery classes, seller scorecard and seller tiers.
 
-This is a module: its functions can be imported by other files of the
-project (for example the Streamlit app), with
-    from business_logic import classify_delivery, seller_tier
-
-It contains small functions with the business rules of the project:
-- classify_delivery: puts an order in a delivery class from its delay;
-- seller_scorecard: main numbers of every seller;
-- seller_tier and assign_tiers: New / Gold / Silver / Bronze level of every seller.
-
-At the bottom of the file (under if __name__ == "__main__":) there is an
-example of use of every function. Running the file also saves the seller
-scorecard in data/processed/seller_scorecard.csv.
+The functions are imported by the app. Running the file prints an example of
+every function and saves data/processed/seller_scorecard.csv.
 
 Run it from the project folder with:
     python scripts/business_logic.py
@@ -22,14 +12,13 @@ import numpy as np
 import pandas as pd
 
 
-# Folder of the cleaned files (the script is run from the project folder)
 PROCESSED_DIR = "data/processed/"
 
 # Analysis period chosen in 02_eda.ipynb (the end date is excluded)
 START_DATE = "2017-01-01"
 END_DATE = "2018-09-01"
 
-# Thresholds for the seller tiers (see seller_tier for the explanation)
+# Thresholds of the seller tiers (see seller_tier)
 MIN_ORDERS = 10
 GOLD_MIN_SCORE = 4.5
 GOLD_MAX_LATE_PERCENT = 5
@@ -43,16 +32,8 @@ SILVER_MAX_LATE_PERCENT = 10
 
 def classify_delivery(delay_days):
     """
-    Return the delivery class of an order from its delay in days.
-
-    delay_days = real delivery date - estimated delivery date, so a negative
-    number means the order arrived before the estimated date.
-
-    - "early":         7 or more days before the estimated date (<= -7)
-    - "on time":       from 6 days before to the estimated day (-6 to 0)
-    - "late":          from 1 to 7 days after the estimated date
-    - "very late":     more than 7 days after the estimated date
-    - "not delivered": the delay is missing (the order has no delivery date)
+    Delivery class from delay_days (real - estimated date, negative = early):
+    early (<= -7), on time (-6 to 0), late (1 to 7), very late (> 7), not delivered (missing).
     """
     # The missing check must come first: a missing value cannot be compared
     if pd.isna(delay_days):
@@ -73,27 +54,17 @@ def classify_delivery(delay_days):
 
 def seller_scorecard(df):
     """
-    Compute the main numbers of every seller from a table of order lines.
-
-    The table must have the columns seller_id, order_id, price,
-    review_score and is_late (one row for each product sold).
-
-    Returns one row per seller with:
-    - revenue:          sum of the prices of the products sold
-    - orders:           number of different orders
-    - avg_review_score: mean review score of the seller's orders
-    - late_percent:     % of the seller's delivered orders that arrived late
+    Revenue, orders, mean score and % of late orders of every seller,
+    from order lines (seller_id, order_id, price, review_score, is_late).
     """
-    # Revenue: one row per product sold, so we sum all the lines
     revenue = df.groupby("seller_id").agg(revenue=("price", "sum"))
 
-    # The other numbers are about orders, not lines: an order with 3 products
-    # of the same seller must count once. So we keep one row for each
-    # pair (seller, order) before counting.
+    # The other numbers are about orders: an order with 3 products of the same
+    # seller must count once, so we keep one row per pair (seller, order)
     seller_orders = df.drop_duplicates(subset=["seller_id", "order_id"])
 
-    # mean() of is_late (1 = late, 0 = on time) is the share of late orders; orders
-    # that were not delivered have an empty is_late and are not counted
+    # mean() of is_late (1/0) is the share of late orders; mean() skips the
+    # empty is_late of the orders that were not delivered
     order_numbers = seller_orders.groupby("seller_id").agg(
         orders=("order_id", "count"),
         avg_review_score=("review_score", "mean"),
@@ -102,7 +73,6 @@ def seller_scorecard(df):
     order_numbers["late_percent"] = order_numbers["late_share"] * 100
     order_numbers = order_numbers.drop(columns="late_share")
 
-    # Put the two tables together (both have seller_id as index)
     scorecard = revenue.merge(order_numbers, on="seller_id", how="left")
     scorecard = scorecard.reset_index()
     return scorecard
@@ -114,33 +84,15 @@ def seller_scorecard(df):
 
 def seller_tier(revenue, avg_score, late_rate, orders, revenue_median):
     """
-    Return the tier of a seller: "New", "Gold", "Silver" or "Bronze".
-
-    late_rate is the percentage of late orders (from 0 to 100).
-    orders is the number of orders of the seller.
-    revenue_median is the median revenue of the sellers with at least
-    10 orders (the sellers that can be evaluated).
-
-    Rules and thresholds (checked in this order):
-    - New: fewer than 10 orders. With so few orders the mean score and the
-      late rate depend on one or two orders (one order with 5 stars gives a
-      perfect score), so they are not a reliable evaluation. These sellers
-      get their own tier instead of "Bronze", because Bronze means "poor"
-      and we have no evidence that they are poor. This check comes first,
-      so a small seller never becomes Gold, Silver or Bronze.
-    - Gold: revenue above the median of the rated sellers (at least 10
-      orders), mean score >= 4.5 and
-      late orders <= 5%. The seller is in the bigger half by sales, and is
-      clearly better than the platform average (mean score about 4.1,
-      about 7% of late orders in 02_eda.ipynb).
-    - Silver: mean score >= 4.0 and late orders <= 10%, with any revenue.
-      The seller is close to the platform average or better.
-    - Bronze: all the other sellers, below the platform average on score
-      or on delays.
-
-    If the score or the late rate is missing (no reviews, or no delivered
-    orders) we cannot say that the seller is good, so the seller is Bronze.
+    Tier of a seller: New, Gold, Silver or Bronze (late_rate in %, 0-100).
+    revenue_median is the median revenue of the sellers with at least 10 orders.
     """
+    # The order of the checks matters:
+    # 1. New first: with fewer than 10 orders the numbers are not reliable,
+    #    so a small seller never becomes Gold, Silver or Bronze;
+    # 2. no score or no delivered orders: we cannot say it is good -> Bronze;
+    # 3. Gold: bigger half by sales and clearly better than the average
+    #    (about 4.1 and 7% late); 4. Silver: close to the average or better.
     if orders < MIN_ORDERS:
         return "New"
     elif pd.isna(avg_score) or pd.isna(late_rate):
@@ -158,23 +110,13 @@ def seller_tier(revenue, avg_score, late_rate, orders, revenue_median):
 # ---------------------------------------------------------------------------
 
 def assign_tiers(scorecard):
-    """
-    Add a "tier" column to the scorecard, using seller_tier on every seller.
-
-    An explicit for loop goes through the sellers one by one and the result
-    of each seller is added to a list; at the end the list becomes a column.
-    """
+    """Add a "tier" column, with seller_tier on every seller (for loop)."""
     scorecard = scorecard.copy()
 
-    # The median is computed once, before the loop, only on the sellers
-    # with at least MIN_ORDERS orders. "New" sellers are excluded: they are
-    # many and very small, so they would pull the median down and almost
-    # every rated seller would be "above the median".
+    # Median only of the rated sellers: the many small "New" sellers would pull it down
     rated_sellers = scorecard[scorecard["orders"] >= MIN_ORDERS]
     revenue_median = np.median(rated_sellers["revenue"])
 
-    # .values gives the column as a NumPy array, so values[i] is the
-    # value of the seller in position i
     revenues = scorecard["revenue"].values
     scores = scorecard["avg_review_score"].values
     late_rates = scorecard["late_percent"].values
@@ -194,19 +136,14 @@ def assign_tiers(scorecard):
 # ---------------------------------------------------------------------------
 
 def load_sales_lines():
-    """
-    Build the table of order lines used for the seller scorecard.
-
-    Same choices as in 02_eda.ipynb: orders purchased in the analysis period,
-    without canceled and unavailable orders, and one review score per order
-    (the mean of its reviews, because some orders have more than one).
-    """
+    """Order lines of the sales in the analysis period, with the order data and its score."""
     orders = pd.read_csv(PROCESSED_DIR + "orders.csv")
     order_items = pd.read_csv(PROCESSED_DIR + "order_items.csv")
     order_reviews = pd.read_csv(PROCESSED_DIR + "order_reviews.csv")
 
     orders["order_purchase_timestamp"] = pd.to_datetime(orders["order_purchase_timestamp"])
 
+    # One score per order: the mean of its reviews (some orders have more than one)
     reviews_per_order = order_reviews.groupby("order_id")["review_score"].mean().reset_index()
 
     lines = order_items.merge(orders, on="order_id", how="left")
@@ -230,7 +167,6 @@ if __name__ == "__main__":
     for example in [-10, -7, -3, 0, 1, 7, 12, None]:
         print("delay_days =", example, "->", classify_delivery(example))
 
-    # Load the order lines (used by the next examples)
     lines = load_sales_lines()
 
     print()

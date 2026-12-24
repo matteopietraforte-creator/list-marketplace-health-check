@@ -1,13 +1,8 @@
 """
 SQL analysis.
 
-This script:
-1. builds the SQLite database (sql_setup.build_database), if it does not
-   exist yet;
-2. runs the main queries of sql_queries.py and prints their results, each
-   one with a title;
-3. checks that the total sales computed in SQL are equal to the total sales
-   computed in pandas.
+Builds the database if it does not exist, prints the results of the main
+queries of sql_queries.py and checks that SQL and pandas give the same total sales.
 
 Run it from the project folder with:
     python scripts/04_sql_analysis.py
@@ -34,6 +29,7 @@ def show(title, result):
 
 
 def main():
+    """Build the database, print the queries a-e and check the total sales."""
     # 1. Database (it is built only if it does not exist)
     build_database(DB_PATH)
     connection = open_connection(DB_PATH)
@@ -46,8 +42,7 @@ def main():
     show("d. Late deliveries and review score by state", satisfaction_by_state(connection))
     sellers = top_sellers(connection, top_n=20, min_orders=10)
     connection.close()
-    # Short id (the first 8 characters are different for every seller) and no city,
-    # so that the table fits in the terminal
+    # Short id (8 characters are enough) and no city, so the table fits in the terminal
     sellers["seller_id"] = sellers["seller_id"].apply(lambda s: s[:8])
     sellers = sellers[["seller_id", "state", "tier", "revenue", "orders", "avg_review_score", "late_percent"]]
     show("e. Top 20 sellers with at least 10 orders", sellers)

@@ -1,12 +1,9 @@
 """
 Streamlit dashboard.
 
-The app reads the data from the SQLite database (data/olist.db) and shows
-metrics, charts and a table that change with the filters of the sidebar.
-Every tab starts with a question, then its answer, then the charts.
-The last tab, Conclusions, shows the outcome of the four hypotheses of the
-project on the whole period: it does not change with the filters.
-If the database does not exist yet, the app builds it from the CSV files.
+Reads data/olist.db (built from the CSV files if missing) and shows metrics,
+charts and a table that follow the filters of the sidebar. Every tab starts
+with a question and its answer; the Conclusions tab does not change with the filters.
 
 Run it from the project folder with:
     streamlit run app.py
@@ -59,7 +56,7 @@ TIERS = ["Gold", "Silver", "Bronze", "New"]
 MIN_ORDERS = 100   # to compare states or categories
 MIN_REVIEWS = 30   # for each delivery class, or for each month
 
-# Number of bars and rows
+# Number of bars and of rows
 TOP_CATEGORIES = 8
 TOP_STATES = 9
 TOP_SELLERS = 10
@@ -86,8 +83,7 @@ def database_is_ready():
         result = run_query(connection, "SELECT COUNT(*) FROM seller_scorecard", [], ["sellers"])
         ready = result["sellers"].sum() > 0
     except Exception:
-        # The query fails if the table does not exist
-        ready = False
+        ready = False  # the table does not exist yet
     connection.close()
     return ready
 
@@ -123,19 +119,13 @@ def late_by_state_table(delivered):
 
 
 def late_by_month_table(delivered):
-    """
-    % of late deliveries by month.
-
-    The table is empty if there is only one month, or if a month has fewer
-    than MIN_REVIEWS deliveries: the line of the chart would not be reliable.
-    """
+    """% of late deliveries by month; empty with one month only or a month with < MIN_REVIEWS deliveries."""
     table = delivered.groupby("month").agg(
         deliveries=("order_id", "count"),
         late_share=("is_late", "mean"),
     )
     table["late_percent"] = table["late_share"] * 100
-    small_months = table[table["deliveries"] < MIN_REVIEWS]
-    if len(table) < 2 or len(small_months) > 0:
+    if len(table) < 2 or table["deliveries"].min() < MIN_REVIEWS:
         return table.head(0)
     return table
 
@@ -196,8 +186,7 @@ def answer_states(sales, category):
     share = state_sales.values[0] / state_sales.sum() * 100
     if category is None:
         return f"Customers in **{state_sales.index[0]}** make **{share:.1f}%** of the sales."
-    else:
-        return f"Customers in **{state_sales.index[0]}** make **{share:.1f}%** of the sales of this category."
+    return f"Customers in **{state_sales.index[0]}** make **{share:.1f}%** of the sales of this category."
 
 
 def answer_late_state(late_by_state, national_late):
@@ -252,7 +241,7 @@ def show_bar_chart(names, values, colors, title, y_label, value_format, size=WID
     set_height(ax, values)
     finish_chart(fig, ax, title, "", y_label)
     st.pyplot(fig)
-    plt.close(fig)  # close the figure to free memory
+    plt.close(fig)  # free the memory
 
 
 def show_sales_bars(names, values, colors, title):
@@ -278,7 +267,7 @@ def show_month_chart(months, values, color, title, y_label):
     horizontal_grid(ax)
     finish_chart(fig, ax, title, "", y_label)
     st.pyplot(fig)
-    plt.close(fig)  # close the figure to free memory
+    plt.close(fig)
 
 
 def show_score_chart(delivered):
@@ -306,7 +295,7 @@ def show_score_chart(delivered):
     add_values(ax, bars, "%.2f")
     finish_chart(fig, ax, "Average review score by delivery time", "", "Review score (1 to 5)")
     st.pyplot(fig)
-    plt.close(fig)  # close the figure to free memory
+    plt.close(fig)
 
     if len(scores) < len(DELIVERY_CLASSES):
         st.markdown(f"Groups with fewer than {MIN_REVIEWS} reviewed orders are not shown.")
@@ -335,7 +324,7 @@ def panel_overview(delivered, sales):
 
     reviewed = delivered.dropna(subset=["review_score"])
 
-    # A mean cannot be computed without orders
+    # No orders: no mean
     score_text = "n/a"
     if len(reviewed) > 0:
         score_text = f"{reviewed['review_score'].mean():.2f}"
@@ -354,8 +343,8 @@ def panel_overview(delivered, sales):
     with col4:
         st.metric("Late deliveries", late_text)
     st.markdown(
-        "Sales = item prices without freight and canceled orders: the value sold by the sellers, not "
-        "Olist's own revenue. Review score and late deliveries are about delivered orders."
+        "Sales = item prices, without freight and canceled orders (not Olist's own revenue). "
+        "Review score and late deliveries: delivered orders only."
     )
 
     month_sales = sales.groupby("month")["price"].sum()
@@ -497,8 +486,8 @@ def panel_sellers(sales, sellers):
     with col2:
         show_bar_chart(TIERS, sales_shares, BLUE, "Share of the sales by tier", "Sales (%)", "%.1f", HALF)
     st.markdown(
-        "Gold = high review score, few late orders and sales above the median; New = fewer than 10 orders. "
-        "The tier is computed on the whole period and does not change with the filters."
+        "Gold = high score, few late orders and sales above the median; New = fewer than 10 orders. "
+        "Tiers are computed on the whole period."
     )
 
     tier_choice = st.selectbox(f"Top {TOP_SELLERS} sellers by sales: choose a tier", ["All"] + TIERS)
@@ -511,7 +500,7 @@ def panel_sellers(sales, sellers):
 
     table = table.sort_values("revenue", ascending=False).head(TOP_SELLERS)
     table = table[["seller_id", "tier", "revenue", "orders", "avg_review_score", "late_percent"]]
-    # The first 8 characters are enough: they are different for every seller
+    # 8 characters are enough: they are different for every seller
     table["seller_id"] = table["seller_id"].apply(lambda s: s[:8])
     table["revenue"] = round(table["revenue"], 0).astype(int)
     table["avg_review_score"] = round(table["avg_review_score"], 2)
@@ -525,13 +514,13 @@ def panel_sellers(sales, sellers):
         "late_percent": "Late (%)",
     })
     table.index = range(1, len(table) + 1)  # position of the seller: 1, 2, 3...
-    # style.format shows always 2 decimals for the score (5.00, not 5) and 1 for the percentage
+    # style.format: always 2 decimals for the score (5.00, not 5), 1 for the percentage
     st.dataframe(table.style.format({"Review score": "{:.2f}", "Late (%)": "{:.1f}"}))
-    st.markdown("A cell with None means that the seller has no reviewed or no delivered orders in this selection.")
+    st.markdown("None = no reviewed or no delivered orders in this selection.")
 
 
 def panel_conclusions():
-    """Tab: outcome of the hypotheses, recommendations and limitations (numbers of 03_plots.ipynb)."""
+    """Tab: outcome of the hypotheses, recommendations, limitations (numbers of 03_plots.ipynb)."""
     st.subheader("What do the data say about the hypotheses?")
     st.markdown(
         "These results are for January 2017 - August 2018 and do not change with the filters. "

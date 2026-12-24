@@ -1,14 +1,10 @@
 """
 Data cleaning.
 
-This script reads the raw Olist CSV files from data/raw/, cleans each
-table and saves the cleaned tables as CSV files in data/processed/.
-The geolocation file of the dataset is not used, because the analysis
-works by state (customer_state, seller_state). For the same reason the
-customers and sellers tables are saved as they are: their city names are
-not used.
-At the end it prints a cleaning report with the number of rows and the
-number of missing values before and after cleaning, for every table.
+Reads the raw Olist CSV files from data/raw/, cleans them and saves them in
+data/processed/, then prints a cleaning report (rows and missing values).
+The payments and geolocation files are not used. Customers and sellers are
+saved as they are: the analysis uses only their state, not their city.
 
 Run it from the project folder with:
     python scripts/01_cleaning.py
@@ -18,7 +14,6 @@ import numpy as np
 import pandas as pd
 
 
-# Folders used by the script (the script is run from the project folder)
 RAW_DIR = "data/raw/"
 PROCESSED_DIR = "data/processed/"
 
@@ -28,17 +23,17 @@ PROCESSED_DIR = "data/processed/"
 # ---------------------------------------------------------------------------
 
 def load_csv(file_name):
-    """Read one CSV file from the raw data folder and return a DataFrame."""
+    """Read one raw CSV file."""
     return pd.read_csv(RAW_DIR + file_name)
 
 
 def save_csv(df, file_name):
-    """Save a DataFrame as a CSV file in the processed data folder."""
+    """Save a DataFrame in the processed folder."""
     df.to_csv(PROCESSED_DIR + file_name, index=False)
 
 
 def add_to_report(report, table_name, df_before, df_after):
-    """Add one row to the cleaning report (rows and missing values)."""
+    """Add one row (rows and missing values) to the cleaning report."""
     report.append({
         "table": table_name,
         "rows_before": len(df_before),
@@ -53,18 +48,7 @@ def add_to_report(report, table_name, df_before, df_after):
 # ---------------------------------------------------------------------------
 
 def clean_orders(orders):
-    """
-    Clean the orders table.
-
-    - The 5 date columns are converted to datetime.
-    - delivery_days: days between the purchase and the delivery to the customer.
-    - delay_days: days between the estimated delivery date and the real one
-      (a positive number means the order arrived late).
-    - is_late: 1 if the order arrived after the estimated date, 0 if not.
-
-    Orders without a delivery date (for example canceled or not yet
-    delivered) are kept: their three new columns stay empty.
-    """
+    """Convert the dates and add delivery_days, delay_days and is_late (empty if not delivered)."""
     orders = orders.copy()
 
     date_columns = [
@@ -77,20 +61,18 @@ def clean_orders(orders):
     for column in date_columns:
         orders[column] = pd.to_datetime(orders[column])
 
-    # Subtracting two dates gives a time difference; .dt.days keeps
-    # only the number of whole days. Missing dates give a missing result.
-    # The columns are decimal numbers (float), because a column of whole
-    # numbers cannot contain missing values: in the CSV we get 8.0, not 8.
+    # .dt.days keeps the whole days; a missing date gives a missing result
     delivery_time = orders["order_delivered_customer_date"] - orders["order_purchase_timestamp"]
     orders["delivery_days"] = delivery_time.dt.days
+
+    # A delivery before the purchase means a wrong date: we set it to missing
+    orders.loc[orders["delivery_days"] < 0, "delivery_days"] = None
 
     delay_time = orders["order_delivered_customer_date"] - orders["order_estimated_delivery_date"]
     orders["delay_days"] = delay_time.dt.days
 
-    # is_late is 1 (late) or 0 (on time). np.where(condition, a, b) gives a
-    # where the condition is true and b where it is false.
-    # A missing delay gives False in the comparison, so after np.where we
-    # set is_late back to empty for the orders without a delivery date.
+    # A missing delay gives False in the comparison (so 0 with np.where):
+    # is_late is set back to empty for the orders without a delivery date
     orders["is_late"] = np.where(orders["delay_days"] > 0, 1.0, 0.0)
     orders.loc[orders["delay_days"].isna(), "is_late"] = None
 
@@ -98,13 +80,7 @@ def clean_orders(orders):
 
 
 def clean_order_items(order_items):
-    """
-    Clean the order items table.
-
-    - shipping_limit_date is converted to datetime.
-    - price and freight_value are checked: rows with a negative value
-      are removed (in this dataset there are none, but the check stays).
-    """
+    """Convert shipping_limit_date and remove rows with a negative price or freight (none here)."""
     order_items = order_items.copy()
 
     order_items["shipping_limit_date"] = pd.to_datetime(order_items["shipping_limit_date"])
@@ -114,55 +90,20 @@ def clean_order_items(order_items):
     print("order_items: rows with negative price:", negative_price.sum())
     print("order_items: rows with negative freight_value:", negative_freight.sum())
 
-    # Keep only the rows where both values are zero or positive
     order_items = order_items[(order_items["price"] >= 0) & (order_items["freight_value"] >= 0)]
 
     return order_items
 
 
-def clean_order_payments(order_payments):
-    """
-    Clean the order payments table.
-
-    - Rows with payment_type "not_defined" are removed: there are only a
-      few of them and their payment_value is 0, so they carry no information.
-    - payment_installments = 0 is not possible (every payment has at least
-      one installment), so these values are replaced with 1.
-    """
-    order_payments = order_payments.copy()
-
-    not_defined = order_payments["payment_type"] == "not_defined"
-    print("order_payments: rows with payment_type 'not_defined':", not_defined.sum())
-    order_payments = order_payments[order_payments["payment_type"] != "not_defined"]
-
-    zero_installments = order_payments["payment_installments"] == 0
-    print("order_payments: rows with payment_installments = 0:", zero_installments.sum())
-    order_payments.loc[zero_installments, "payment_installments"] = 1
-
-    return order_payments
-
-
 def clean_order_reviews(order_reviews):
-    """
-    Clean the order reviews table.
-
-    - The two date columns are converted to datetime.
-    - The same review_id can appear in more than one row: this is not an
-      error, because one review can refer to more than one order (for
-      example when a customer made several orders at the same time and
-      wrote one review). So we keep these rows, and each order keeps its
-      review. We remove only the rows where the pair (review_id, order_id)
-      is repeated, because those are real duplicates.
-    - Missing comment titles and messages are normal (the customer did not
-      write a comment), so they are left empty.
-    """
+    """Convert the dates and remove the repeated (review_id, order_id) pairs."""
     order_reviews = order_reviews.copy()
 
     order_reviews["review_creation_date"] = pd.to_datetime(order_reviews["review_creation_date"])
     order_reviews["review_answer_timestamp"] = pd.to_datetime(order_reviews["review_answer_timestamp"])
 
-    # Number of rows minus number of different review_id = rows that
-    # repeat a review_id already seen
+    # One review can refer to several orders made together, so a repeated
+    # review_id is kept; only a repeated (review_id, order_id) pair is a duplicate
     repeated_ids = len(order_reviews) - order_reviews["review_id"].nunique()
     print("order_reviews: rows with a repeated review_id (kept):", repeated_ids)
 
@@ -174,16 +115,7 @@ def clean_order_reviews(order_reviews):
 
 
 def clean_products(products, translation):
-    """
-    Clean the products table.
-
-    - Misspelled column names are corrected ("lenght" -> "length").
-    - The category names are translated into English using the translation
-      table. Categories that are missing or have no translation become "unknown".
-    - Missing weight and size values are filled with the median of the
-      product's category. If a whole category has no values, the median
-      of all products is used.
-    """
+    """Fix the column names, translate the categories and fill the missing sizes with medians."""
     products = products.copy()
 
     products = products.rename(columns={
@@ -191,11 +123,9 @@ def clean_products(products, translation):
         "product_description_lenght": "product_description_length",
     })
 
-    # A left merge keeps all the products, also the ones without a translation
+    # A left merge keeps the products without a translation: they become "unknown"
     products = products.merge(translation, on="product_category_name", how="left")
     products["product_category_name_english"] = products["product_category_name_english"].fillna("unknown")
-
-    # The Portuguese name is not needed any more: we keep only the English one
     products = products.drop(columns="product_category_name")
 
     measure_columns = [
@@ -205,70 +135,16 @@ def clean_products(products, translation):
         "product_width_cm",
     ]
     for column in measure_columns:
-        # For every product, transform("median") gives the median value
-        # of the category the product belongs to
+        # transform("median") gives each product the median of its own category
         category_median = products.groupby("product_category_name_english")[column].transform("median")
         products[column] = products[column].fillna(category_median)
 
-        # If some values are still missing, use the median of all products
-        # (dropna first, because np.median of a column with missing values
-        # would be missing too)
+        # Categories with no values at all: median of all the products
+        # (dropna first, because np.median with missing values gives a missing value)
         overall_median = np.median(products[column].dropna())
         products[column] = products[column].fillna(overall_median)
 
     return products
-
-
-# ---------------------------------------------------------------------------
-# Sanity checks on the cleaned tables
-# ---------------------------------------------------------------------------
-
-def sanity_checks(orders, order_items, order_reviews, products, sellers):
-    """
-    Print some checks on the cleaned tables and return the orders table.
-
-    1. Order status and delivery date must agree.
-    2. delivery_days cannot be negative: the fix is applied to the orders.
-    3. The keys used to join the tables (order_id, product_id, seller_id)
-       must exist in the main tables, otherwise a JOIN in SQL loses rows.
-    4. How many orders have no review.
-    """
-    orders = orders.copy()
-
-    print()
-    print("Sanity checks")
-    print("-------------")
-
-    # Check 1: status and delivery date (the ~ symbol means "not")
-    is_delivered = orders["order_status"] == "delivered"
-    missing_date = orders["order_delivered_customer_date"].isna()
-    print("Orders 'delivered' without a delivery date:", (is_delivered & missing_date).sum())
-    print("Orders with a delivery date but status not 'delivered':", (~is_delivered & ~missing_date).sum())
-
-    # Check 2: delivery before purchase.
-    # A delivery cannot happen before the purchase, so a negative value
-    # means that one of the two dates is wrong. We do not know which one,
-    # so we set the value to missing instead of keeping a wrong number.
-    # (A missing delivery_days gives False in the comparison.)
-    negative_delivery = orders["delivery_days"] < 0
-    print("Orders with negative delivery_days (set to missing):", negative_delivery.sum())
-    orders.loc[negative_delivery, "delivery_days"] = None
-
-    # Check 3: keys for the future JOINs in SQL.
-    # isin() is True when the value exists in the other table;
-    # the ~ symbol means "not", so we count the values that do NOT exist.
-    missing_orders = ~order_items["order_id"].isin(orders["order_id"])
-    missing_products = ~order_items["product_id"].isin(products["product_id"])
-    missing_sellers = ~order_items["seller_id"].isin(sellers["seller_id"])
-    print("order_items rows with an order_id not in orders:", missing_orders.sum())
-    print("order_items rows with a product_id not in products:", missing_products.sum())
-    print("order_items rows with a seller_id not in sellers:", missing_sellers.sum())
-
-    # Check 4: orders without a review
-    has_review = orders["order_id"].isin(order_reviews["order_id"])
-    print("Orders without a review:", (~has_review).sum(), "out of", len(orders))
-
-    return orders
 
 
 # ---------------------------------------------------------------------------
@@ -279,49 +155,30 @@ def main():
     """Load, clean and save all the tables, then print the cleaning report."""
     report = []
 
-    # Read the raw files
     orders = load_csv("olist_orders_dataset.csv")
     order_items = load_csv("olist_order_items_dataset.csv")
-    order_payments = load_csv("olist_order_payments_dataset.csv")
     order_reviews = load_csv("olist_order_reviews_dataset.csv")
     products = load_csv("olist_products_dataset.csv")
     translation = load_csv("product_category_name_translation.csv")
     customers = load_csv("olist_customers_dataset.csv")
     sellers = load_csv("olist_sellers_dataset.csv")
 
-    # Clean every table
     print("Cleaning details")
     print("----------------")
     orders_clean = clean_orders(orders)
     order_items_clean = clean_order_items(order_items)
-    order_payments_clean = clean_order_payments(order_payments)
     order_reviews_clean = clean_order_reviews(order_reviews)
     products_clean = clean_products(products, translation)
 
-    # Check the cleaned tables (this can also fix some values in orders)
-    orders_clean = sanity_checks(
-        orders_clean,
-        order_items_clean,
-        order_reviews_clean,
-        products_clean,
-        sellers,
-    )
-
-    # Save the cleaned tables
     save_csv(orders_clean, "orders.csv")
     save_csv(order_items_clean, "order_items.csv")
-    save_csv(order_payments_clean, "order_payments.csv")
     save_csv(order_reviews_clean, "order_reviews.csv")
     save_csv(products_clean, "products.csv")
-
-    # Customers and sellers are saved as they are (the analysis uses only their state)
     save_csv(customers, "customers.csv")
     save_csv(sellers, "sellers.csv")
 
-    # Build and print the cleaning report
     add_to_report(report, "orders", orders, orders_clean)
     add_to_report(report, "order_items", order_items, order_items_clean)
-    add_to_report(report, "order_payments", order_payments, order_payments_clean)
     add_to_report(report, "order_reviews", order_reviews, order_reviews_clean)
     add_to_report(report, "products", products, products_clean)
     add_to_report(report, "customers", customers, customers)

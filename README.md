@@ -30,7 +30,7 @@ Sales value (or revenue) means the sum of the item prices, without freight. It i
 
 The dataset contains about 100,000 real orders made on the Olist marketplace in Brazil between September 2016 and October 2018. It has 9 CSV files: orders, order items, payments, reviews, products, customers, sellers, geolocation, and the translation of the category names into English.
 
-The geolocation file is not used, because the analysis works by state (`customer_state`, `seller_state`).
+The payments file is not used, because the analysis does not need it. The geolocation file is not used either, because the analysis works by state (`customer_state`, `seller_state`).
 
 **Where to put the original files:** download the dataset from Kaggle, unzip it and put the CSV files in the folder `data/raw/` of the project, without changing their names. Create this folder if it does not exist: the original files are not in the GitHub repository because they are large.
 
@@ -87,8 +87,8 @@ Files with a number are steps to run in order. The other files in `scripts/` con
 | File | Description |
 |---|---|
 | `scripts/01_cleaning.py` | Cleans the original CSV files and saves the results in `data/processed/`. |
-| `scripts/02_eda.ipynb` | Explores the data with pandas, studies the distributions and the outliers, and does the matrix operations with NumPy. |
-| `scripts/03_plots.ipynb` | Shows the main results with 10 charts and a short comment for each one, then tests the hypotheses and gives the conclusions. |
+| `scripts/02_eda.ipynb` | Explores the data with pandas, studies the distributions and the outliers, and does the matrix operations with NumPy (sums along an axis, broadcasting, correlation, dot product). |
+| `scripts/03_plots.ipynb` | Shows the main results with 9 charts and a short comment for each one, then tests the hypotheses and gives the conclusions. |
 | `scripts/04_sql_analysis.py` | Builds the database if it does not exist, runs the main SQL queries and checks that SQL and pandas give the same total sales. |
 | `scripts/business_logic.py` | Contains the rules of the project (delivery classes, seller tiers) and creates `seller_scorecard.csv`. |
 | `scripts/chart_style.py` | Contains the style of the charts (theme, colours, sizes, titles), used by the app and by `03_plots.ipynb`. |

@@ -1,27 +1,20 @@
 """
-Style of the charts.
+Style of the charts, shared by app.py and 03_plots.ipynb.
 
-This is a module: the app (app.py) and the notebook 03_plots.ipynb import
-it, so all the charts have the same theme, colours, sizes and titles.
-
-Meaning of the colours:
-- blue: main data, or the chosen category;
-- red:  a problem (for example more late deliveries than the average);
-- grey: the other bars, shown for comparison.
+Colours: blue = main data or chosen category, red = a problem,
+grey = the other bars, for comparison.
 """
 
 import seaborn as sns
 
 
-# Colours
 BLUE = "steelblue"
 LIGHT_BLUE = "skyblue"
 LIGHT_RED = "lightcoral"
 RED = "firebrick"
 GREY = "lightgray"
 
-# Sizes of the figures. A HALF chart is shown in half of the page: its width
-# is the half of a WIDE chart, so the text has the same size in both.
+# A HALF chart fills half of the page, so the text has the same size as in a WIDE one
 WIDE = (12, 4)
 HALF = (6, 4)
 
@@ -37,12 +30,7 @@ def set_style():
 
 
 def two_lines(names, separator):
-    """
-    Write each name on more lines, so the labels do not need a rotation.
-
-    For example "health_beauty" with separator "_" becomes "health" and
-    "beauty" on two lines.
-    """
+    """Split each label on more lines ("health_beauty" -> "health" / "beauty"), so no rotation is needed."""
     labels = []
     for name in names:
         labels.append(name.replace(separator, "\n"))
@@ -50,12 +38,7 @@ def two_lines(names, separator):
 
 
 def add_values(ax, bars, value_format):
-    """
-    Write the value above each bar of a bar chart.
-
-    bars is the result of ax.bar; value_format is for example "%.1f".
-    The lines of the grid are removed: the values are already written.
-    """
+    """Write the value above each bar (value_format like "%.1f") and remove the grid."""
     ax.bar_label(bars, fmt=value_format, fontsize=10, padding=3)
     ax.grid(False)
 
@@ -69,7 +52,7 @@ def set_height(ax, values):
 
 
 def horizontal_grid(ax):
-    """Keep only light horizontal lines (used for line charts and histograms)."""
+    """Keep only light horizontal grid lines."""
     ax.grid(False)
     ax.grid(axis="y", linestyle="--", alpha=0.6)
 
