@@ -203,7 +203,7 @@ def answer_late_state(late_by_state, national_late):
 
 
 def answer_late_month(late_by_month):
-    """Month with the most late deliveries (empty text if there are too few data)."""
+    """Month with the highest percentage of late deliveries (empty text if there are too few data)."""
     if len(late_by_month) == 0:
         return ""
     worst = late_by_month.sort_values("late_percent", ascending=False)
