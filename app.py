@@ -118,7 +118,7 @@ def tab_deliveries(delivered, by_state, national_late):
         else:
             colors.append(GREY)
     title = f"Late deliveries by customer state (red: above the national average, {national_late:.1f}%)"
-    bar_chart(by_state["state"], by_state["late_percent"], colors, title, "Late deliveries (%)", "%.1f")
+    bar_chart(by_state["state"], by_state["late_percent"], colors, title, "Late deliveries (%)", "%.1f", size=(13, 4))
 
 
 def tab_sellers(sales, tiers, table_size):
