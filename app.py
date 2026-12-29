@@ -77,8 +77,8 @@ def show_metrics(sales, delivered):
 
 
 def tab_deliveries(delivered, by_state, national_late):
-    """Tab: review score by delivery class (H1) and late deliveries by state (H2)."""
-    st.subheader("Do late deliveries go with lower scores, and where are they late?")
+    """Tab: review score by delivery class (H1), late deliveries by state (H2) and by month."""
+    st.subheader("Are late deliveries linked to lower scores, and where and when are they more frequent?")
 
     reviewed = delivered.dropna(subset=["review_score"])
     late = reviewed[reviewed["is_late"] == 1]
@@ -104,21 +104,38 @@ def tab_deliveries(delivered, by_state, national_late):
                 colors.append(CLASS_COLORS[i])
         bar_chart(labels, scores, colors, "Mean review score by delivery time", "Review score (1 to 5)", "%.2f")
 
-    if not enough_states:
+    if enough_states:
+        highest = by_state.iloc[0]
+        lowest = by_state.iloc[-1]
+        st.markdown(f"**H2.** Among the {len(by_state)} states with at least {MIN_DELIVERIES} deliveries, the late "
+                    f"deliveries go from **{lowest['late_percent']:.1f}%** ({lowest['state']}) to "
+                    f"**{highest['late_percent']:.1f}%** ({highest['state']}).")
+        colors = []
+        for late_percent in by_state["late_percent"]:
+            if late_percent > national_late:
+                colors.append(RED)
+            else:
+                colors.append(GREY)
+        title = f"Late deliveries by customer state (red: above the national average, {national_late:.1f}%)"
+        bar_chart(by_state["state"], by_state["late_percent"], colors, title, "Late deliveries (%)", "%.1f", (13, 4))
+
+    by_month = delivered.groupby("month")["is_late"].mean() * 100
+    # With one month there is no line to draw
+    if len(by_month) < 2:
         return
-    highest = by_state.iloc[0]
-    lowest = by_state.iloc[-1]
-    st.markdown(f"**H2.** Among the {len(by_state)} states with at least {MIN_DELIVERIES} deliveries, the late "
-                f"deliveries go from **{lowest['late_percent']:.1f}%** ({lowest['state']}) to "
-                f"**{highest['late_percent']:.1f}%** ({highest['state']}).")
-    colors = []
-    for late_percent in by_state["late_percent"]:
-        if late_percent > national_late:
-            colors.append(RED)
-        else:
-            colors.append(GREY)
-    title = f"Late deliveries by customer state (red: above the national average, {national_late:.1f}%)"
-    bar_chart(by_state["state"], by_state["late_percent"], colors, title, "Late deliveries (%)", "%.1f", size=(13, 4))
+    worst = by_month.sort_values(ascending=False)
+    st.markdown(f"**When.** The month with the highest share of late deliveries is **{worst.index[0]}** "
+                f"(**{worst.iloc[0]:.1f}%**).")
+    fig, ax = plt.subplots(figsize=(13, 4))
+    ax.plot(by_month.index, by_month.values, color=RED, marker="o")
+    ax.tick_params(axis="x", rotation=45)
+    ax.set_ylim(0, by_month.max() * 1.15)
+    ax.set_title("Late deliveries by month of purchase", fontweight="bold")
+    ax.set_ylabel("Late deliveries (%)")
+    ax.grid(axis="x", visible=False)
+    sns.despine(ax=ax)
+    st.pyplot(fig)
+    plt.close(fig)
 
 
 def tab_sellers(sales, tiers, table_size):
@@ -150,7 +167,7 @@ def tab_sellers(sales, tiers, table_size):
     gold = len(table[table["tier"] == "Gold"])
     bronze = len(table[table["tier"] == "Bronze"])
     st.markdown(f"**H3.** The {len(table)} sellers with the highest sales include **{gold} Gold** and "
-                f"**{bronze} Bronze**: high sales do not mean a better service.")
+                f"**{bronze} Bronze**. This is only a description: H3 is tested in the tab Conclusions.")
     table = table[["seller_id", "tier", "revenue", "orders", "avg_review_score", "late_percent"]]
     table["seller_id"] = table["seller_id"].apply(lambda s: s[:8])  # 8 characters are enough
     table["revenue"] = round(table["revenue"]).astype(int)

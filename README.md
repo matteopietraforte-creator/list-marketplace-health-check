@@ -2,7 +2,7 @@
 
 Final project for the Python and SQL course.
 
-**Research question:** is a late delivery related to a lower review score on the Olist marketplace, and do the delays and the quality of the sellers change across the marketplace?
+**Research question:** Is a late delivery related to a lower review score on the Olist marketplace, and do the delays and the quality of the sellers change across the marketplace?
 
 **Hypotheses** (orders from January 2017 to August 2018):
 
@@ -18,13 +18,18 @@ Final project for the Python and SQL course.
 - H3: correlation between sales and mean score r = −0.03 (1,258 sellers with at least 10 orders). **Supported.**
 - Seller tiers: New 1,771, Silver 730, Bronze 485, Gold 43.
 
-The thresholds (H1 at least 1 point, H2 at least 10 points, H3 |r| below 0.1) are practical choices, not statistical tests. Sales means the sum of the item prices, without freight.
+The thresholds (H1 at least 1 point, H2 at least 10 points, H3 r below 0.1) are practical choices, not statistical tests. Sales means the sum of the item prices, without freight.
 
 ## Dataset
 
 Brazilian E-Commerce Public Dataset by Olist: https://www.kaggle.com/datasets/olistbr/brazilian-ecommerce
 
-Put the original CSV files in `data/raw/` without changing their names. The cleaned files are already in `data/processed/` of the GitHub repository, so step 2 can be skipped.
+GitHub repository: https://github.com/matteopietraforte-creator/list-marketplace-health-check
+
+There are two cases:
+
+- **With the cloned repository:** the cleaned files are already in `data/processed/`, so step 2 (cleaning) can be skipped.
+- **With only the code** (README.md, requirements.txt, app.py and `scripts/`): create the folder `data/raw/`, put in it the CSV files downloaded from Kaggle, without changing their names, and do all the steps.
 
 ## Execution order
 
@@ -61,7 +66,7 @@ On your computer: do step 1 and run `streamlit run app.py`. The app builds the d
 
 ## Conclusions and limitations
 
-Among the variables analysed, late deliveries have the strongest relation with low review scores; late deliveries are concentrated in some states, mostly in the North-East; the sellers with the highest sales do not have better scores (none of the top 10 is Gold).
+Among the variables analysed, late deliveries have the strongest relation with low review scores; the share of late deliveries is much higher in some states, mostly in the North-East; the sellers with the highest sales do not have better scores (none of the top 10 is Gold).
 
 Recommendations: reduce the late deliveries first, especially the long ones; review the estimated delivery dates in the states with the highest shares (AL, MA) and in RJ, which has a high share and many orders; promote sellers by their score and late orders, not only by their sales.
 

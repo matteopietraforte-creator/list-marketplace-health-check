@@ -17,16 +17,16 @@ DB_PATH = "data/olist.db"
 # "Parent" tables first, because the FOREIGN KEYs point to them.
 # order_items and order_reviews have no unique column, so they get an "id".
 TABLES = {
-    "customers": """CREATE TABLE customers (
+    "customers": """CREATE TABLE IF NOT EXISTS customers (
         customer_id TEXT PRIMARY KEY,
         customer_state TEXT)""",
-    "sellers": """CREATE TABLE sellers (
+    "sellers": """CREATE TABLE IF NOT EXISTS sellers (
         seller_id TEXT PRIMARY KEY,
         seller_state TEXT)""",
-    "products": """CREATE TABLE products (
+    "products": """CREATE TABLE IF NOT EXISTS products (
         product_id TEXT PRIMARY KEY,
         category TEXT)""",
-    "orders": """CREATE TABLE orders (
+    "orders": """CREATE TABLE IF NOT EXISTS orders (
         order_id TEXT PRIMARY KEY,
         customer_id TEXT,
         order_status TEXT,
@@ -35,7 +35,7 @@ TABLES = {
         delay_days INTEGER,
         is_late INTEGER,
         FOREIGN KEY (customer_id) REFERENCES customers (customer_id))""",
-    "order_items": """CREATE TABLE order_items (
+    "order_items": """CREATE TABLE IF NOT EXISTS order_items (
         id INTEGER PRIMARY KEY,
         order_id TEXT,
         product_id TEXT,
@@ -44,12 +44,12 @@ TABLES = {
         FOREIGN KEY (order_id) REFERENCES orders (order_id),
         FOREIGN KEY (product_id) REFERENCES products (product_id),
         FOREIGN KEY (seller_id) REFERENCES sellers (seller_id))""",
-    "order_reviews": """CREATE TABLE order_reviews (
+    "order_reviews": """CREATE TABLE IF NOT EXISTS order_reviews (
         id INTEGER PRIMARY KEY,
         order_id TEXT,
         review_score INTEGER,
         FOREIGN KEY (order_id) REFERENCES orders (order_id))""",
-    "seller_scorecard": """CREATE TABLE seller_scorecard (
+    "seller_scorecard": """CREATE TABLE IF NOT EXISTS seller_scorecard (
         seller_id TEXT PRIMARY KEY,
         revenue REAL,
         orders INTEGER,
@@ -83,10 +83,7 @@ def build_database(db_path=DB_PATH):
     # SQLite checks the FOREIGN KEYs only if this is ON: a row pointing to a missing key is refused
     cursor.execute("PRAGMA foreign_keys = ON")
     for name in TABLES:
-        try:
-            cursor.execute(TABLES[name])
-        except Exception:
-            pass  # empty table left by an interrupted run: keep it
+        cursor.execute(TABLES[name])
         df = pd.read_csv(PROCESSED_DIR + name + ".csv")
         if name == "order_items" or name == "order_reviews":
             df["id"] = range(1, len(df) + 1)

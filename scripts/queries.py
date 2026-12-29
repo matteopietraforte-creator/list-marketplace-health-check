@@ -99,14 +99,15 @@ def load_states(connection):
 
 
 def load_orders(connection, start_date, end_date):
-    """Orders of a period (end excluded) with the customer state and the mean score of their reviews."""
+    """Orders of a period (end excluded) with month, customer state and the mean score of their reviews."""
     sql = """
-        SELECT o.order_id, o.order_status, o.delay_days, o.is_late, c.customer_state
+        SELECT o.order_id, strftime('%Y-%m', o.order_purchase_timestamp) AS month,
+               o.order_status, o.delay_days, o.is_late, c.customer_state
         FROM orders AS o
         JOIN customers AS c ON c.customer_id = o.customer_id
         WHERE o.order_purchase_timestamp >= ? AND o.order_purchase_timestamp < ?
     """
-    orders = run_query(connection, sql, [start_date, end_date], ["order_id", "status", "delay_days", "is_late", "state"])
+    orders = run_query(connection, sql, [start_date, end_date], ["order_id", "month", "status", "delay_days", "is_late", "state"])
     sql = """
         SELECT r.order_id, AVG(r.review_score) AS review_score
         FROM order_reviews AS r

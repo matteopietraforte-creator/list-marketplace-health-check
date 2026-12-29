@@ -9,6 +9,8 @@ Run it from the project folder with:
     python scripts/cleaning.py
 """
 
+import os
+
 import numpy as np
 import pandas as pd
 
@@ -80,6 +82,7 @@ def main():
         "sellers": raw["sellers"][["seller_id", "seller_state"]],
     }
 
+    os.makedirs(PROCESSED_DIR, exist_ok=True)
     report = []
     for name in clean:
         clean[name].to_csv(PROCESSED_DIR + name + ".csv", index=False)
