@@ -119,8 +119,10 @@ def tab_deliveries(delivered, by_state, national_late):
         title = f"Late deliveries by customer state (red: above the national average, {national_late:.1f}%)"
         bar_chart(by_state["state"], by_state["late_percent"], colors, title, "Late deliveries (%)", "%.1f", (13, 4))
 
-    by_month = delivered.groupby("month")["is_late"].mean() * 100
-    # With one month there is no line to draw
+    by_month = delivered.groupby("month")["is_late"].agg(["count", "mean"])
+    # A share of very few deliveries is not reliable, so the month is not shown
+    by_month = by_month[by_month["count"] >= MIN_REVIEWS]["mean"] * 100
+    # With fewer than two months there is no line to draw
     if len(by_month) < 2:
         return
     worst = by_month.sort_values(ascending=False)
@@ -136,6 +138,7 @@ def tab_deliveries(delivered, by_state, national_late):
     sns.despine(ax=ax)
     st.pyplot(fig)
     plt.close(fig)
+    st.caption("Months with fewer than 30 deliveries are not shown.")
 
 
 def tab_sellers(sales, tiers, table_size):
