@@ -12,10 +12,10 @@ Final project for the Python and SQL course.
 
 **Main results**
 
-- Sales: 13,449,529.68 BRL from 97,905 orders; 96,204 orders delivered, 6,532 of them late (6.8%); mean review score 4.16.
+- Sales are 13,449,529.68 BRL from 97,905 orders. 96,204 orders were delivered and 6,532 of them were late (6.8%). The mean review score is 4.16.
 - H1: mean score 4.29 for orders that are not late and 2.27 for late orders (2.02 points). **Supported.**
 - H2: from 2.8% late deliveries in Amazonas (AM) to 21.5% in Alagoas (AL), among the 24 states with at least 100 deliveries (18.7 points). **Supported.**
-- H3: correlation between sales and mean score r = −0.03 (1,258 sellers with at least 10 orders). **Supported.**
+- H3: correlation between sales and mean score r = -0.03 (1,258 sellers with at least 10 orders). **Supported.**
 - Seller tiers: New 1,771, Silver 730, Bronze 485, Gold 43.
 
 The thresholds (H1 at least 1 point, H2 at least 10 points, H3 r below 0.1) are practical choices, not statistical tests. Sales means the sum of the item prices, without freight.
@@ -41,11 +41,11 @@ Run the commands from the main folder of the project (Python 3.12).
    source .venv/bin/activate
    pip install -r requirements.txt
    ```
-2. `python scripts/cleaning.py` – cleans the original files.
-3. `python scripts/business_logic.py` – creates `seller_scorecard.csv` with the tier of each seller.
-4. `python scripts/database.py` – builds the SQLite database `data/olist.db` (delete it first to build it again).
+2. `python scripts/cleaning.py` cleans the original files.
+3. `python scripts/business_logic.py` creates `seller_scorecard.csv` with the tier of each seller.
+4. `python scripts/database.py` builds the SQLite database `data/olist.db` (delete it first to build it again).
 5. Open `scripts/analysis.ipynb`, choose the `.venv` environment and click "Run All".
-6. `streamlit run app.py` – starts the app.
+6. `streamlit run app.py` starts the app.
 
 ## Files
 
@@ -55,7 +55,7 @@ Run the commands from the main folder of the project (Python 3.12).
 | `scripts/business_logic.py` | Rules of the project: delivery classes, seller scorecard and tiers. |
 | `scripts/database.py` | Creates the SQLite tables with primary and foreign keys and fills them. |
 | `scripts/queries.py` | SQL queries of the analysis and of the app. |
-| `scripts/analysis.ipynb` | Statistics, outliers, NumPy operations, SQL queries, 7 charts and the test of the hypotheses. |
+| `scripts/analysis.ipynb` | Statistics, outliers, NumPy operations, SQL queries, 7 charts, a correlation heatmap and the test of the hypotheses. |
 | `app.py` | Streamlit app with filters, metrics, charts and conclusions. |
 
 ## Streamlit app
@@ -66,8 +66,12 @@ On your computer: do step 1 and run `streamlit run app.py`. The app builds the d
 
 ## Conclusions and limitations
 
-Among the variables analysed, late deliveries have the strongest relation with low review scores; the share of late deliveries is much higher in some states, mostly in the North-East; the sellers with the highest sales do not have better scores (none of the top 10 is Gold).
+Among the variables analysed, late deliveries have the strongest relation with low review scores. The share of late deliveries is much higher in some states, mostly in the North-East. The sellers with the highest sales do not have better scores (none of the top 10 is Gold).
 
-Recommendations: reduce the late deliveries first, especially the long ones; review the estimated delivery dates in the states with the highest shares (AL, MA) and in RJ, which has a high share and many orders; promote sellers by their score and late orders, not only by their sales.
+Recommendations:
 
-Limitations: the results show relations, not causes; the last days of August 2018 are only partly recorded; states with few orders give less reliable percentages; the data describe the marketplace in 2017–2018.
+- Reduce the late deliveries first, especially the long ones.
+- Review the estimated delivery dates in the states with the highest shares (AL, MA) and in RJ, which has a high share and many orders.
+- Promote sellers by their score and late orders, not only by their sales.
+
+Limitations: the results show relations, not causes. The last days of August 2018 are only partly recorded, states with few orders give less reliable percentages, and the data describe the marketplace in 2017 and 2018.
