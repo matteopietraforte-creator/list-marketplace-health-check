@@ -86,7 +86,7 @@ def tab_deliveries(delivered, by_state, national_late):
     enough_scores = len(late) >= MIN_REVIEWS and len(not_late) >= MIN_REVIEWS
     enough_states = len(by_state) >= 2
     if not enough_scores or not enough_states:
-        st.write(NOT_ENOUGH)
+        st.write("Some charts are not shown: choose more months or more states.")
     if enough_scores:
         late_score = late["review_score"].mean()
         not_late_score = not_late["review_score"].mean()

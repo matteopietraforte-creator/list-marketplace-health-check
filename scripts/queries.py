@@ -1,7 +1,7 @@
 """
 SQL queries.
 
-Every function runs a query with parameters (?) and returns a DataFrame.
+Functions that run the SQL queries of the project.
 Rules: orders of January 2017 - August 2018, sales without canceled and
 unavailable orders, revenue = sum of the prices, at most 3 tables in a query.
 """

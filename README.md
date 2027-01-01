@@ -62,11 +62,11 @@ Run the commands from the main folder of the project (Python 3.12).
 
 Online: https://olist-marketplace-health-check.streamlit.app
 
-On your computer: do step 1 and run `streamlit run app.py`. The app builds the database if it does not exist. The sidebar has the first and last month, the customer states and a slider for the number of sellers in the table. The tabs are Deliveries (H1, H2), Sellers (H3) and Conclusions.
+On your computer: with the cloned repository, do step 1 and run `streamlit run app.py`. With only the code files, do all the steps first. The app builds the database if it does not exist. The sidebar has the first and last month, the customer states and a slider for the number of sellers in the table. The tabs are Deliveries (H1, H2), Sellers (H3) and Conclusions.
 
 ## Conclusions and limitations
 
-Among the variables analysed, late deliveries have the strongest relation with low review scores. The share of late deliveries is much higher in some states, mostly in the North-East. The sellers with the highest sales do not have better scores (none of the top 10 is Gold).
+Among the variables analysed, late deliveries have the strongest relation with low review scores. The share of late deliveries is much higher in some states, mostly in the North-East. The sellers with the highest sales do not have better scores (none of the top 10 is Gold). For sellers, the score is related to late orders (r = -0.51) and not to sales.
 
 Recommendations:
 
